@@ -200,14 +200,24 @@ class SiteController extends Controller
             'name' => 'required|string|max:120',
             'email' => 'required|email:rfc|max:190',
             'company' => 'nullable|string|max:160',
-            'store_url' => 'nullable|string|max:190',
-            'topic' => 'required|in:Sales,Support,Partnership,Other',
-            'message' => 'required|string|max:5000',
+            'store_url' => 'required|string|max:190',
+            'topic' => 'required|in:'.implode(',', array_keys(ContactSubmission::TOPICS)),
+            'message' => 'required|string|min:20|max:5000',
         ], [
             'email.required' => 'Enter a valid email address.',
             'email.email' => 'Enter a valid email address.',
+            'store_url.required' => 'Enter your Shopify store\'s address, e.g. yourstore.myshopify.com.',
+            'topic.required' => 'Choose what your message is about.',
+            'topic.in' => 'Choose what your message is about.',
             'message.required' => 'Please add a message.',
+            'message.min' => 'Tell us a little more (at least 20 characters).',
         ]);
+        // Messages are for Growvia and the sender's own store: the address must be a real Shopify store.
+        $store = ContactSubmission::verifyStore($data['store_url']);
+        if ($store === false) {
+            return back()->withInput()->withErrors(['store_url' => 'We couldn\'t find a Shopify store at this address. Enter your store\'s address or its myshopify.com address.']);
+        }
+        $data['store_url'] = $store ?? ContactSubmission::host($data['store_url']);
 
         try {
             $submission = ContactSubmission::create($data + ['ip' => $request->ip(), 'store_id' => ContactSubmission::matchStore($data['store_url'] ?? null)]);

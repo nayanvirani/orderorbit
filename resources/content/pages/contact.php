@@ -1,11 +1,11 @@
 <?php
 
 return [
-    'seo_title' => 'Contact Growvia: Support, Sales & Partnerships',
-    'seo_description' => 'Questions about Growvia, a plan, a custom setup or a partnership? Send us a message and a real person on the team replies within one business day.',
+    'seo_title' => 'Contact Growvia: Setup, Billing & Support',
+    'seo_description' => 'Questions about Growvia on your Shopify store: installing, setup, billing or something not working? A real person replies within one business day.',
     'eyebrow' => 'Contact',
     'title' => 'Talk to *a real person.*',
-    'lead' => 'Questions before installing, help with setup, billing or a partnership idea — send a message and you\'ll get a reply within one business day.',
+    'lead' => 'Questions before installing, help with setup, plans and billing, or something not working on your store — send a message and you\'ll get a reply within one business day.',
     'links' => [
         ['title' => 'Help Center', 'text' => 'Guides for every feature and setting.', 'href' => '/help'],
         ['title' => 'How it works', 'text' => 'From install to measured results.', 'href' => '/how-it-works'],
@@ -19,14 +19,17 @@ return [
         'name' => 'Your name',
         'email' => 'Email',
         'company' => 'Company (optional)',
-        'store_url' => 'Shopify store URL (optional)',
+        'store_url' => 'Shopify store URL',
         'store_placeholder' => 'yourstore.myshopify.com',
         'topic' => 'Topic',
+        'topic_placeholder' => 'Choose a topic',
+        // Labels for App\Models\ContactSubmission::TOPICS (the only topics accepted).
         'topics' => [
-            'Sales' => 'Question before installing',
-            'Support' => 'Help with setup or billing',
-            'Partnership' => 'Partnership',
-            'Other' => 'Something else',
+            'Before installing' => 'Question before installing',
+            'Setup' => 'Help setting up Growvia',
+            'Billing' => 'Plans and billing',
+            'Problem' => 'Something isn\'t working',
+            'Feature request' => 'Feature request',
         ],
         'message' => 'Message',
         'send' => 'Send message',

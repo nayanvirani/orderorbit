@@ -35,14 +35,14 @@ class ContactInboxTest extends TestCase
     public function test_a_website_message_reaches_the_inbox_and_the_team_email(): void
     {
         $store = $this->installedStore();
-        $this->post('/contact', ['name' => 'Ana R.', 'email' => 'ana@example.com', 'topic' => 'Support', 'store_url' => 'https://'.$store->shop_domain.'/', 'message' => 'Can a box mix two collections?'])
+        $this->post('/contact', ['name' => 'Ana R.', 'email' => 'ana@example.com', 'topic' => 'Setup', 'store_url' => 'https://'.$store->shop_domain.'/', 'message' => 'Can a box mix two collections?'])
             ->assertSessionHas('contact_sent');
 
         $m = ContactSubmission::sole();
         $this->assertSame(['new', $store->id], [$m->status, $m->store_id]);
         $alert = EmailDelivery::where('category', 'team_alert')->sole();
         $this->assertSame('team@orderorbit.space', $alert->to_email);
-        $this->assertStringContainsString('New contact message: Support from Ana R.', $alert->subject);
+        $this->assertStringContainsString('New contact message: Setup from Ana R.', $alert->subject);
 
         $admin = $this->admin();
         $this->actingAs($admin)->get('/admin/contact')->assertOk()->assertSee('Ana R.')->assertSee('Can a box mix');
