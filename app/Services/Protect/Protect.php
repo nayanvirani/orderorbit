@@ -132,6 +132,8 @@ class Protect
                 $products[] = [
                     'product_id' => (int) $productId, 'name' => explode(' - ', (string) $variants->first()->title)[0],
                     'sales' => round($variants->sum(fn ($v) => $sales[(int) $v->variant_id][1] ?? 0), 2), 'issues' => $issues,
+                    // The price as Shopify has it (lowest and highest across variants).
+                    'price' => [($p = $variants->pluck('price')->filter(fn ($x) => $x > 0))->min(), $p->max()],
                     'url' => $store->adminUrl('products/'.$productId),
                 ];
             }

@@ -22,17 +22,18 @@ export default function ProtectProducts({ rows, active, counts, currency, access
           </div>
           <s-section heading="Best sellers first">
             <table className="oo-table stack">
-              <thead><tr><th>Product</th><th>Sales, 30 days</th><th>Issues</th><th /></tr></thead>
+              <thead><tr><th>Product</th><th>Price</th><th>Sales, 30 days</th><th>Issues</th><th /></tr></thead>
               <tbody>
                 {shown.map((r) => (
                   <tr key={r.product_id}>
                     <td data-label="Product">{r.name}</td>
-                    <td data-label="Sales, 30 days">{money(r.sales, currency)}</td>
+                    <td data-label="Price">{r.price?.[0] == null ? '—' : r.price[0] === r.price[1] ? money(r.price[0], currency) : `${money(r.price[0], currency)} – ${money(r.price[1], currency)}`}</td>
+                    <td data-label="Sales, 30 days">{r.sales > 0 ? money(r.sales, currency) : <span className="oo-muted">No sales</span>}</td>
                     <td data-label="Issues"><div className="pd-chips">{Object.values(r.issues).map((t) => <span className="pd-chip" key={t}>{t}</span>)}</div></td>
                     <td><s-button variant="tertiary" href={r.url} target="_blank">Fix in Shopify</s-button></td>
                   </tr>
                 ))}
-                {!shown.length && <tr><td colSpan={4} className="oo-muted">No gaps here.</td></tr>}
+                {!shown.length && <tr><td colSpan={5} className="oo-muted">No gaps here.</td></tr>}
               </tbody>
             </table>
           </s-section>

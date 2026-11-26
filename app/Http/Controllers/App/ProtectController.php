@@ -144,7 +144,7 @@ class ProtectController extends Controller
     {
         $this->gate($store, 'url_monitor', 'url_monitor');
         if (! \Illuminate\Support\Facades\Cache::add("url-check:{$store->id}", true, 60)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['check' => 'Checked a moment ago. You can check again in a minute.']);
+            return redirect()->to(app_route('app.protect.urls', ['notice' => 'url_recent']));
         }
         $monitor->discover($store);
         $monitor->check($store, $monitor->active($store));
@@ -219,22 +219,36 @@ class ProtectController extends Controller
 
     /**
      * "Check now": reads products, stock and costs from Shopify again and re-checks the alerts, for
-     * when something was just fixed in Shopify. At most once every 5 minutes per store.
+     * when something was just fixed in Shopify. Runs after the reply (a large catalogue takes longer
+     * than a request may), at most once every 5 minutes per store, and not during the first import.
      */
     public function refresh(Request $request, Store $store, \App\Services\Profit\CostSync $costs, ProfitSync $sync): RedirectResponse
     {
         $this->gate($store, 'protect');
+        $page = in_array($request->input('from'), ['alerts', 'inventory', 'products', 'actions'], true) ? $request->input('from') : 'alerts';
+        $back = fn (string $notice) => redirect()->to(app_route("app.protect.{$page}", ['notice' => $notice]));
+        if (! ProfitSetting::for($store->id)->backfilled_at) {
+            return $back('protect_importing');
+        }
         $key = "protect-refresh:{$store->id}";
         if (! \Illuminate\Support\Facades\Cache::add($key, true, 300)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['refresh' => 'Checked a moment ago. You can check again in a few minutes.']);
+            return $back('protect_recent');
         }
-        $costs->sync($store);
-        ProfitSetting::for($store->id)->forceFill(['costs_synced_at' => now()])->save();
-        $sync->costsChanged($store);
-        app(Alerts::class)->check($store);
-        $page = in_array($request->input('from'), ['alerts', 'inventory', 'products'], true) ? $request->input('from') : 'alerts';
+        defer(function () use ($store, $costs, $sync, $key) {
+            @set_time_limit(900);
+            try {
+                $costs->sync($store);
+                ProfitSetting::for($store->id)->forceFill(['costs_synced_at' => now()])->save();
+                $sync->costsChanged($store);
+                app(Alerts::class)->check($store);
+            } catch (\Throwable $e) {
+                report($e);
+                // Failed: the button works again straight away.
+                \Illuminate\Support\Facades\Cache::forget($key);
+            }
+        });
 
-        return redirect()->to(app_route("app.protect.{$page}", ['notice' => 'saved']));
+        return $back('protect_checking');
     }
 
     /** Flag, Shopify access, then plan (a preview naming the plan that unlocks it). */

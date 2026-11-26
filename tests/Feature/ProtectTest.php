@@ -93,7 +93,7 @@ class ProtectTest extends TestCase
         app(Alerts::class)->check($store);
         $this->page('/app/protect/alerts', $owner)->assertOk()->assertJsonPath('component', 'protect/alerts')->assertJsonPath('shared.nav.label', 'Protect');
         $this->page('/app/protect/inventory', $owner)->assertOk()->assertJsonPath('props.summary.sold_out', 1);
-        $this->page('/app/protect/products', $owner)->assertOk()->assertJsonPath('props.rows.0.product_id', 30);
+        $this->page('/app/protect/products', $owner)->assertOk()->assertJsonPath('props.rows.0.product_id', 30)->assertJsonPath('props.rows.0.price', [15, 15]);
         $alert = ProtectAlert::where('rule', 'sold_out')->sole();
         $this->send("/app/protect/alerts/{$alert->id}", ['action' => 'mute'], $owner)->assertOk();
         $this->assertSame('muted', $alert->fresh()->status);
@@ -102,7 +102,20 @@ class ProtectTest extends TestCase
 
         // Check now: re-reads Shopify, at most once every 5 minutes.
         \Illuminate\Support\Facades\Http::fake(fn () => \Illuminate\Support\Facades\Http::response(['data' => ['productVariants' => ['nodes' => [], 'pageInfo' => ['hasNextPage' => false]]]]));
+        // It runs after the reply (a large catalogue takes longer than a request); a second click soon after is a note, not an error.
+        $this->withoutDefer();
+        $this->send('/app/protect/refresh', ['from' => 'products'], $owner)->assertOk()->assertJsonPath('notice.message', 'Checking your products now. Alerts update in a minute or two.');
+        $this->send('/app/protect/refresh', ['from' => 'products'], $owner)->assertOk()->assertJsonPath('notice.message', 'Checked a few minutes ago. Growvia also checks by itself every hour.');
+
+        // A failed check frees the button at once.
+        \Illuminate\Support\Facades\Cache::forget("protect-refresh:{$owner->store_id}");
+        \Illuminate\Support\Facades\Http::swap(new \Illuminate\Http\Client\Factory);
+        \Illuminate\Support\Facades\Http::fake(fn () => \Illuminate\Support\Facades\Http::response('down', 500));
         $this->send('/app/protect/refresh', ['from' => 'products'], $owner)->assertOk();
-        $this->send('/app/protect/refresh', ['from' => 'products'], $owner)->assertStatus(422);
+        $this->assertFalse(\Illuminate\Support\Facades\Cache::has("protect-refresh:{$owner->store_id}"));
+
+        // During the first import it doesn't start a second read.
+        \App\Models\Profit\ProfitSetting::for($owner->store_id)->forceFill(['backfilled_at' => null])->save();
+        $this->send('/app/protect/refresh', ['from' => 'products'], $owner)->assertOk()->assertJsonPath('notice.message', 'Your products and orders are still importing. Alerts appear as soon as it finishes.');
     }
 }
