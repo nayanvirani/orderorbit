@@ -145,7 +145,7 @@ return [
         'icon' => 'users',
         'tone' => 'thankyou',
         'label' => 'Customer accounts',
-        'types' => ['account-orders', 'account-tracking', 'account-reorder', 'account-rewards', 'account-reviews', 'account-products', 'account-support'],
+        'types' => ['account-orders', 'account-tracking', 'account-reorder', 'account-rewards', 'account-reviews', 'account-products', 'account-support', 'account-downloads'],
         'tagline' => 'Turn customer accounts into <em>repeat sales.</em>',
         'lead' => 'My orders, order tracking, one-tap reorder, rewards, reviews, purchased products and support, inside Shopify\'s customer accounts. Needs Shopify\'s new customer accounts.',
         'steps' => [

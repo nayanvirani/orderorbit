@@ -14,7 +14,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && install-php-extensions pdo_pgsql opcache zip pcntl gd \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
-    && printf 'memory_limit=512M\nupload_max_filesize=25M\npost_max_size=30M\nexpose_php=Off\n' > "$PHP_INI_DIR/conf.d/zz-orderorbit.ini"
+    && printf 'memory_limit=512M\nupload_max_filesize=100M\npost_max_size=110M\nexpose_php=Off\n' > "$PHP_INI_DIR/conf.d/zz-orderorbit.ini"
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 

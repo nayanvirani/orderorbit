@@ -995,6 +995,27 @@ return [
         ],
     ],
 
+    // Order downloads: files and certificates for this order (Automation › Product documents with
+    // "Show on the customer's order page"), only on the order page in customer accounts.
+    'account-downloads' => [
+        'label' => 'Order downloads',
+        'singular' => 'Order downloads block',
+        'icon' => 'download',
+        'meter' => null,
+        'surface' => 'account',
+        'description' => 'Files for the products in this order: certificates, guides, images or digital products. Only on the order page.',
+        'empty' => 'Give customers their certificates, guides and digital products right on their order page.',
+        'templates' => [
+            'download-list' => ['name' => 'Download List', 'style' => 'card'],
+            'download-compact' => ['name' => 'Compact Downloads', 'style' => 'compact', 'content' => ['message' => '']],
+        ],
+        'content' => [
+            'headline' => ['type' => 'text', 'label' => 'Headline', 'default' => 'Your downloads', 'max' => 80],
+            'message' => ['type' => 'text', 'label' => 'Message (optional)', 'default' => 'Files for the products in this order.', 'max' => 200],
+            'button_text' => ['type' => 'text', 'label' => 'Download button', 'default' => 'Download', 'max' => 30],
+        ],
+    ],
+
     // Post-purchase funnel: a one-click offer between payment and the Thank You page, drawn by the
     // orderorbit-post-purchase extension. The app picks the offer and signs the order change.
     'post-purchase' => [

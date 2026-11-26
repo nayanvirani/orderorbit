@@ -34,7 +34,7 @@ class AccountBlocksTest extends TestCase
     public function test_seven_account_blocks_with_account_only_settings(): void
     {
         $types = array_keys(array_filter(Registry::types(), fn ($t) => $t['surface'] === 'account'));
-        $this->assertSame(['account-orders', 'account-tracking', 'account-reorder', 'account-rewards', 'account-reviews', 'account-products', 'account-support'], $types);
+        $this->assertSame(['account-orders', 'account-tracking', 'account-reorder', 'account-rewards', 'account-reviews', 'account-products', 'account-support', 'account-downloads'], $types);
 
         $fields = Schema::fields('account-rewards');
         $this->assertArrayHasKey('ck_background', $fields['design']);

@@ -50,8 +50,9 @@ function Extension() {
       } catch (e) {
         /* signed out or the API is unavailable: blocks that need orders hide */
       }
-      // My orders lists the order's product documents (certificates, guides) when it has any.
-      if (order && exp.type === 'account-orders' && (exp.content || {}).show_documents !== false) {
+      // My orders lists the order's product documents (certificates, guides) when it has any;
+      // Order downloads is only those files, on the order page.
+      if (order && ((exp.type === 'account-orders' && (exp.content || {}).show_documents !== false) || (exp.type === 'account-downloads' && page === 'order'))) {
         order = { ...order, documents: await loadDocuments(order.id) };
       }
       // A/B test: this customer's version; a hidden version shows nothing (and is counted).
@@ -156,6 +157,53 @@ function Documents({ order }) {
       <T type="strong">{t('documents')}</T>
       {list.map((d) => <s-link key={d.url} href={d.url} target="_blank">{d.serial ? `${d.name} (${d.serial})` : d.name}</s-link>)}
     </s-stack>
+  );
+}
+
+/**
+ * Order downloads: the files for this order's products (Automation › Product documents with
+ * "Show on the customer's order page"), each with a Download button. Only on the order page;
+ * hidden when the order has none, unless the merchant set an empty text.
+ */
+function Downloads({ exp, c, order, page }) {
+  if (page !== 'order' || !order) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  const list = (order.documents || []).filter((d) => !d.expires || d.expires >= today);
+  const words = (exp.content && exp.content.words) || {};
+  if (!list.length) {
+    return words.empty ? <Frame exp={exp} heading={c.headline}><T color="subdued">{words.empty}</T></Frame> : null;
+  }
+  const clicked = (d) => () => track(exp, 'experience_clicked', { action: 'download', document: d.name });
+  const lines = list.map((d) => {
+    const meta = [d.type, on(exp, 'item') ? d.item : null, on(exp, 'expiry') && d.expires ? t('linkUntil', { date: date(d.expires) }) : null].filter(Boolean).join(' · ');
+    return (
+      <Row justify="space-between">
+        <s-stack direction="inline" gap="small-200" alignItems="center">
+          <s-icon type="file" />
+          <s-stack gap="none">
+            <T type="strong">{d.serial ? `${d.name} (${d.serial})` : d.name}</T>
+            {meta ? <T color="subdued">{meta}</T> : null}
+          </s-stack>
+        </s-stack>
+        {exp.style === 'compact'
+          ? <s-link href={d.url} target="_blank" onClick={clicked(d)}>{c.button_text || t('download')}</s-link>
+          : <s-button variant="secondary" href={d.url} target="_blank" onClick={clicked(d)}>{c.button_text || t('download')}</s-button>}
+      </Row>
+    );
+  });
+  if (exp.style === 'compact') {
+    return (
+      <s-stack gap="small-300">
+        <s-stack direction="inline" gap="small-200" alignItems="center"><s-icon type="download" /><T type="strong">{c.headline}</T></s-stack>
+        <Divided items={lines} />
+      </s-stack>
+    );
+  }
+  return (
+    <Frame exp={exp} heading={c.headline}>
+      {c.message ? <T color="subdued">{c.message}</T> : null}
+      <Divided items={lines} />
+    </Frame>
   );
 }
 
@@ -564,4 +612,5 @@ const BLOCKS = {
   'account-reviews': Reviews,
   'account-products': MyProducts,
   'account-support': Support,
+  'account-downloads': Downloads,
 };

@@ -80,9 +80,19 @@ class WebhookController extends Controller
         $this->automation($store, $created ? 'orders/create' : (string) request()->header('X-Shopify-Topic'), $payload);
     }
 
-    /** Starts matching workflows after the response is sent. */
+    /** Starts matching workflows after the response is sent; paid and cancelled orders also update Order downloads. */
     private function automation(Store $store, string $topic, array $payload): void
     {
+        if (in_array($topic, ['orders/paid', 'orders/cancelled'], true) && ! empty($payload['id'])) {
+            defer(function () use ($store, $topic, $payload) {
+                try {
+                    $documents = app(\App\Services\Documents\ProductDocuments::class);
+                    $topic === 'orders/paid' ? $documents->forOrderPage($store, $payload) : $documents->revoke($store, (string) $payload['id']);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            });
+        }
         defer(function () use ($store, $topic, $payload) {
             try {
                 app(\App\Automation\Triggers::class)->webhook($store, $topic, $payload);

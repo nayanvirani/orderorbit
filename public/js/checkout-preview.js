@@ -54,7 +54,9 @@
     share: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8 11 8-4M8 13l8 4"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3"/>',
     leaf: '<path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"/><path d="M5 19 13 11"/>',
-    shield: '<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'
+    shield: '<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+    download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/>',
+    file: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>'
   };
   var BADGE_ICON = { shipping: 'delivery', worldwide: 'globe', returns: 'return', secure: 'lock', guarantee: 'check', support: 'question', quality: 'star', natural: 'leaf', love: 'heart', gift: 'gift', shield: 'shield', delivery: 'delivery', star: 'star' };
   var SAMPLE_UPSELL = [{ title: 'Blending brush', price: 29, compare_at: 44 }];
@@ -436,6 +438,19 @@
         }).join('') + '</div>' + row(links.map(function (l) { return link(l[1]); }).join(''), 'ck-wrap'));
       }
       return frame(exp, { heading: c.headline }, para(c.message, 'ck-muted-text') + grid(links.map(function (l) { return tile(row(icon(l[0], 'info') + '<span class="ck-text"><b>' + h.esc(l[1]) + '</b></span>')); }), links.length > 2 ? 3 : links.length));
+    },
+
+    // Order downloads: sample files; on the store they come from Product documents for the order.
+    'account-downloads': function (exp) {
+      var c = exp.content, hide = c.hide || [];
+      var files = [{ name: 'Certificate of authenticity', type: 'PDF', item: 'Glow Serum', expires: '' }, { name: 'Care guide', type: 'PDF', item: 'Glow Serum', expires: '' }, { name: 'Bonus wallpaper pack', type: 'ZIP', item: 'Night Cream', expires: 'Link works until 26 Dec' }];
+      var lines = files.map(function (f) {
+        var meta = [f.type, hide.indexOf('item') === -1 ? f.item : '', hide.indexOf('expiry') === -1 ? f.expires : ''].filter(Boolean).join(' · ');
+        return row(icon('file', 'info') + col('<p class="ck-text"><b>' + h.esc(f.name) + '</b></p>' + muted(h.esc(meta)), 'ck-grow') + (exp.style === 'compact' ? link(c.button_text) : button(c.button_text, false)));
+      });
+      var sample = note('Preview with sample files. Customers see the files for their order.');
+      if (exp.style === 'compact') return frame(exp, {}, row(icon('download', null, 'large') + title(c.headline)) + divided(lines) + sample);
+      return frame(exp, { heading: c.headline }, para(c.message, 'ck-muted-text') + divided(lines) + sample);
     },
 
     'checkout-upsell': function (exp, ctx) {

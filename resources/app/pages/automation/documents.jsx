@@ -1,11 +1,13 @@
-// Automation › Product documents (G42): certificates made for each order, or the same PDF for
-// everyone, sent with workflow emails for the products in the order.
+// Automation › Product documents (G42): certificates made for each order, or the same file for
+// everyone (PDF, image, ZIP, ebook, audio, video), sent with workflow emails for the products in the
+// order and/or shown on the customer's order page (Order downloads).
 import { useEffect, useState } from 'react';
 import { Page } from '../../components/ui.jsx';
 import { appUrl, route, useRouter, useUrl } from '../../router.jsx';
 
 const BLANK = {
   id: null, name: '', kind: 'certificate', file_name: null, match: 'products', match_items: [], match_tag: '', per: 'item', active: true, has_logo: false,
+  show_on_order_page: false, link_days: 30,
   certificate: { heading: 'Certificate of Authenticity', intro: 'This certifies that', owns: 'owns', show_name: true, serial_prefix: '', signature: '', footer: '', show_qr: true, accent: '#1f2328' },
 };
 const MATCH = { products: 'These products and variants', collection: 'Products in a collection', tag: 'Products with a tag', all: 'Every order' };
@@ -19,7 +21,7 @@ function matchLabel(d) {
   return items.length ? `${items.slice(0, 2).map((i) => i.title).join(', ')}${items.length > 2 ? ` +${items.length - 2} more` : ''}` : '—';
 }
 
-export default function ProductDocuments({ documents, linkDays, unlock }) {
+export default function ProductDocuments({ documents, linkDays, unlock, linkOptions = {}, fileTypes = ['PDF'], accept = '.pdf', maxMb = 10 }) {
   const { submit } = useRouter();
   const url = useUrl();
   const openId = Number(new URLSearchParams(url.split('?')[1] || '').get('open')) || null;
@@ -31,7 +33,7 @@ export default function ProductDocuments({ documents, linkDays, unlock }) {
   const [busy, setBusy] = useState(null);
   const [preview, setPreview] = useState(null);
 
-  useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
+  useEffect(() => () => preview && preview !== 'none' && URL.revokeObjectURL(preview), [preview]);
   const open = (d) => { setDoc(structuredClone(d)); setFile(null); setLogo(null); setRemoveLogo(false); setErrors({}); setPreview(null); };
   const set = (key, value) => setDoc((d) => ({ ...d, [key]: value }));
   const setCert = (key, value) => setDoc((d) => ({ ...d, certificate: { ...d.certificate, [key]: value } }));
@@ -69,7 +71,9 @@ export default function ProductDocuments({ documents, linkDays, unlock }) {
     const res = await fetch(appUrl(route('app.automation.documents.preview', { document: doc.id })));
     setBusy(null);
     if (!res.ok) return window.shopify?.toast?.show('We couldn\'t make the preview. Please try again.', { isError: true });
-    setPreview(URL.createObjectURL(await res.blob()));
+    const blob = await res.blob();
+    // ZIP, ebook and CSV files can't be shown here; they download for customers.
+    setPreview(/^(application\/pdf|image\/|audio\/|video\/|text\/plain)/.test(blob.type) ? URL.createObjectURL(blob) : 'none');
   };
 
   const err = (k) => errors[k] && <p className="b-error">{errors[k]}</p>;
@@ -91,7 +95,7 @@ export default function ProductDocuments({ documents, linkDays, unlock }) {
                   <tr key={d.id} aria-selected={d.id === doc.id} onClick={() => open(d)}>
                     <td><button type="button" className="pd-name" onClick={() => open(d)}>{d.name}</button><small>{d.kind === 'file' ? d.file_name : 'Made for each order'}{d.active ? '' : ' · Off'}</small></td>
                     <td>{matchLabel(d)}</td>
-                    <td><span className={`pd-chip ${d.kind === 'certificate' ? 'pd-chip-cert' : ''}`}>{d.kind === 'certificate' ? 'Certificate' : 'PDF file'}</span></td>
+                    <td><span className={`pd-chip ${d.kind === 'certificate' ? 'pd-chip-cert' : ''}`}>{d.kind === 'certificate' ? 'Certificate' : `${d.file_type || 'PDF'} file`}</span>{d.show_on_order_page && <span className="pd-chip">Order page</span>}</td>
                     <td>{d.sent}</td>
                   </tr>
                 ))}
@@ -100,7 +104,9 @@ export default function ProductDocuments({ documents, linkDays, unlock }) {
           )}
           <div className="pd-how">
             <b>In a workflow</b>
-            <p>Open a workflow, add <strong>Send email</strong> and set <strong>Product documents</strong> to attach them or add download links. Attachments over 10 MB in total switch to links; links work for {linkDays} days.</p>
+            <p>Open a workflow, add <strong>Send email</strong> and set <strong>Product documents</strong> to attach them or add download links. Attachments over 10 MB in total switch to links; links work for as long as the document's setting below.</p>
+            <b>On the order page</b>
+            <p>Turn on <strong>Show on the customer's order page</strong>: paid orders with these products list the file in the <strong>Order downloads</strong> block (Offers › Customer accounts), no workflow needed.</p>
             <s-button href={appUrl(route('app.automation.index'))}>Open workflows</s-button>
           </div>
         </section>
@@ -113,16 +119,16 @@ export default function ProductDocuments({ documents, linkDays, unlock }) {
             <span className="pd-label">Kind</span>
             <div className="b-seg" role="group" aria-label="Kind">
               <button type="button" aria-pressed={doc.kind === 'certificate'} onClick={() => set('kind', 'certificate')}>Certificate made for each order</button>
-              <button type="button" aria-pressed={doc.kind === 'file'} onClick={() => set('kind', 'file')}>Same PDF for everyone</button>
+              <button type="button" aria-pressed={doc.kind === 'file'} onClick={() => set('kind', 'file')}>Same file for everyone</button>
             </div>
           </div>
 
           {doc.kind === 'file' ? (
             <div className="b-field">
-              <label htmlFor="pd-file">PDF file</label>
-              {doc.file_name && !file && <p className="pd-file">Current: <b>{doc.file_name}</b> ({Math.round((doc.file_size || 0) / 1024)} KB)</p>}
-              <input id="pd-file" type="file" accept="application/pdf,.pdf" onChange={(e) => setFile(e.target.files[0] || null)} />
-              <small className="oo-muted">PDF up to 10 MB · the same file for every order (warranty card, care guide, manual).</small>
+              <label htmlFor="pd-file">File</label>
+              {doc.file_name && !file && <p className="pd-file">Current: <b>{doc.file_name}</b> ({(doc.file_size || 0) > 1048576 ? `${((doc.file_size || 0) / 1048576).toFixed(1)} MB` : `${Math.round((doc.file_size || 0) / 1024)} KB`})</p>}
+              <input id="pd-file" type="file" accept={accept} onChange={(e) => setFile(e.target.files[0] || null)} />
+              <small className="oo-muted">{fileTypes.join(', ')} up to {maxMb} MB · the same file for every order: a warranty card, care guide, image, ebook or digital product.</small>
               {err('file')}
             </div>
           ) : (
@@ -169,7 +175,15 @@ export default function ProductDocuments({ documents, linkDays, unlock }) {
             <label htmlFor="pd-per">One per</label>
             <select id="pd-per" value={doc.per} onChange={(e) => set('per', e.target.value)}>{Object.entries(PER).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           </div>
-          <label className="pd-check"><input type="checkbox" checked={!!doc.active} onChange={(e) => set('active', e.target.checked)} /> On (workflows send it)</label>
+          <div className="b-field">
+            <label htmlFor="pd-days">Download links work for</label>
+            <select id="pd-days" value={doc.link_days ?? 30} onChange={(e) => set('link_days', Number(e.target.value))}>
+              {Object.entries(linkOptions).sort(([a], [b]) => (Number(a) || 1e9) - (Number(b) || 1e9)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+            <small className="oo-muted">Counted from the order. A cancelled order's links stop working.</small>
+          </div>
+          <label className="pd-check"><input type="checkbox" checked={!!doc.show_on_order_page} onChange={(e) => set('show_on_order_page', e.target.checked)} /> Show on the customer's order page (Order downloads block): paid orders with these products get it automatically</label>
+          <label className="pd-check"><input type="checkbox" checked={!!doc.active} onChange={(e) => set('active', e.target.checked)} /> On</label>
 
           <div className="pd-actions">
             <s-button variant="primary" onClick={save} loading={busy === 'save' || undefined}>Save</s-button>
@@ -178,8 +192,9 @@ export default function ProductDocuments({ documents, linkDays, unlock }) {
             {doc.id && <s-button tone="critical" variant="tertiary" onClick={() => submit(route('app.automation.documents.destroy', { document: doc.id }), {}, { confirm: `Delete “${doc.name}”? Links already emailed stop working.` })}>Delete</s-button>}
           </div>
           {err('test')}
-          {preview && <iframe className="pd-preview" title="Document preview" src={preview} />}
-          <p className="oo-muted pd-note">Documents are stored privately by Growvia, not in Shopify Files. Download links expire after {linkDays} days.</p>
+          {preview === 'none' && <p className="oo-muted">This file type can't be shown here. Customers download it.</p>}
+          {preview && preview !== 'none' && <iframe className="pd-preview" title="Document preview" src={preview} />}
+          <p className="oo-muted pd-note">Files are stored privately by Growvia, not in Shopify Files. Customers download them through their own links.</p>
         </section>
       </div>
     </Page>

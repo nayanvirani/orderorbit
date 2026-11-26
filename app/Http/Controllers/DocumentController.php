@@ -12,24 +12,19 @@ use Illuminate\Http\Response;
  */
 class DocumentController extends Controller
 {
-    public function download(string $token, ProductDocuments $documents): Response
+    public function download(string $token, ProductDocuments $documents): \Symfony\Component\HttpFoundation\Response
     {
         $issued = IssuedDocument::with('document')->where('token', $token)->first();
         if (! $issued || ! $issued->document) {
             return response()->view('documents.message', ['title' => 'Document not found', 'text' => 'This link isn\'t valid. Check that you copied the whole link from the email.'], 404);
         }
         if ($issued->expires_at->isPast()) {
-            return response()->view('documents.message', ['title' => 'This link has expired', 'text' => 'Download links work for '.IssuedDocument::LINK_DAYS.' days. Contact the store for a new copy.'], 410);
+            return response()->view('documents.message', ['title' => 'This link has expired', 'text' => 'This download link has ended. Contact the store for a new copy.'], 410);
         }
         $issued->increment('downloads');
         \App\Models\AuditLog::viewed('document download (customer link)', $issued->store, ['issued_document_id' => $issued->id]);
 
-        return response($documents->pdf($issued), 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.$issued->fileName().'"',
-            'Cache-Control' => 'private, no-store',
-            'X-Robots-Tag' => 'noindex',
-        ]);
+        return $documents->response($issued, $issued->fileName());
     }
 
     public function verify(string $code): Response

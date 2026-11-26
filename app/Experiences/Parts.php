@@ -98,6 +98,8 @@ class Parts
             'account-reviews' => ['parts' => ['pictures' => ['Product pictures', null]], 'words' => []],
             'account-products' => ['parts' => ['pictures' => ['Product pictures', null]], 'words' => []],
             'account-support' => ['parts' => [], 'words' => []],
+            'account-downloads' => ['parts' => ['item' => ['Product name for each file', null], 'expiry' => ['Date the link ends', null]],
+                'words' => ['empty' => ['Text when the order has no files (empty hides the block)', '']]],
 
             // The one-click offer after payment (extensions/orderorbit-post-purchase).
             'post-purchase' => ['parts' => ['picture' => ['Product picture', null], 'compare' => ['Crossed-out price', null], 'savings' => ['% off after the price', null], 'charged' => ['"Charged now" line', null]],

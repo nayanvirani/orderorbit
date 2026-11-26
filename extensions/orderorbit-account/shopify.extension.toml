@@ -46,7 +46,7 @@ api_access = true
   description = "Which Growvia account block to show here."
     [[extensions.settings.fields.validations]]
     name = "choices"
-    value = "[\"account-orders\", \"account-tracking\", \"account-reorder\", \"account-rewards\", \"account-reviews\", \"account-products\", \"account-support\"]"
+    value = "[\"account-orders\", \"account-tracking\", \"account-reorder\", \"account-rewards\", \"account-reviews\", \"account-products\", \"account-support\", \"account-downloads\"]"
 
   [[extensions.settings.fields]]
   key = "experience_id"

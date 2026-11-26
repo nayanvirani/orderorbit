@@ -43,6 +43,9 @@ class IssuedDocument extends Model
     {
         $base = trim(preg_replace('/[^A-Za-z0-9]+/', '-', $this->document?->name ?? 'document'), '-') ?: 'document';
 
-        return $base.($this->serial ? '-'.preg_replace('/[^A-Za-z0-9-]+/', '', $this->serial) : '').'.pdf';
+        $doc = $this->document;
+        $ext = $doc && $doc->kind === 'file' && $doc->file_mime ? (array_search($doc->file_mime, ProductDocument::MIMES, true) ?: 'pdf') : 'pdf';
+
+        return $base.($this->serial ? '-'.preg_replace('/[^A-Za-z0-9-]+/', '', $this->serial) : '').'.'.$ext;
     }
 }

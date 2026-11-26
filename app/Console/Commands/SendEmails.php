@@ -106,13 +106,15 @@ class SendEmails extends Command
         }
 
         $documents = app(\App\Services\Documents\ProductDocuments::class);
-        if ($row->documents_as === 'attach') {
+        // Uploaded files are checked by size first, so a large file is sent as a link without loading it.
+        $uploaded = (int) $issued->sum(fn ($d) => $d->document->kind === 'file' ? (int) $d->document->file_size : 0);
+        if ($row->documents_as === 'attach' && $uploaded <= \App\Services\Documents\ProductDocuments::MAX_ATTACH) {
             $files = [];
             $total = 0;
             foreach ($issued as $d) {
                 $data = $documents->pdf($d);
                 $total += strlen($data);
-                $files[] = ['name' => $d->fileName(), 'mime' => 'application/pdf', 'data' => $data];
+                $files[] = ['name' => $d->fileName(), 'mime' => $d->document->kind === 'file' ? ($d->document->file_mime ?: 'application/pdf') : 'application/pdf', 'data' => $data];
             }
             if ($total <= \App\Services\Documents\ProductDocuments::MAX_ATTACH) {
                 return [$row->body, $files];
@@ -120,7 +122,8 @@ class SendEmails extends Command
         }
 
         $links = $issued->map(fn ($d) => '- '.$d->document->name.($d->serial ? ' ('.$d->serial.')' : '').': '.$d->url())->implode("\n");
+        $until = $issued->min('expires_at');
 
-        return [rtrim($row->body)."\n\nYour documents (links work until ".$issued->min('expires_at')->format('j M Y')."):\n".$links, []];
+        return [rtrim($row->body)."\n\nYour documents".($until->year < now()->addYears(50)->year ? ' (links work until '.$until->format('j M Y').')' : '').":\n".$links, []];
     }
 }

@@ -165,6 +165,8 @@ class Modules
             in_array($type, ['progressive-gifts', 'free-gifts', 'shipping-bar'], true) => 'progressive_gifts',
             $type === 'product-upsells' => 'product_upsells',
             $type === 'post-purchase' => 'post_purchase',
+            // Order downloads come from Product documents, so they follow that plan (not account blocks').
+            $type === 'account-downloads' => 'product_documents',
             default => match (Registry::has($type) ? Registry::type($type)['surface'] : null) {
                 'checkout' => 'checkout',
                 'thank-you' => 'thank_you',

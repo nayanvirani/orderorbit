@@ -16,7 +16,10 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 
-/** Automation › Product documents (G42): certificates and PDFs sent with workflow emails. */
+/**
+ * Automation › Product documents (G42): certificates and files (PDF, images, ZIP, ebooks, audio,
+ * video) sent with workflow emails and/or shown on the customer's order page (Order downloads).
+ */
 class ProductDocumentController extends Controller
 {
     public function index(Store $store): Page
@@ -28,15 +31,21 @@ class ProductDocumentController extends Controller
 
         return page('automation/documents', [
             'documents' => ProductDocument::where('store_id', $store->id)->orderBy('name')
-                ->get(['id', 'name', 'kind', 'file_name', 'file_size', 'match', 'match_items', 'match_tag', 'per', 'certificate', 'active', 'updated_at'])
+                ->get(['id', 'name', 'kind', 'file_name', 'file_size', 'file_mime', 'match', 'match_items', 'match_tag', 'per', 'link_days', 'certificate', 'active', 'show_on_order_page', 'updated_at'])
                 ->map(fn (ProductDocument $d) => [
                     'id' => $d->id, 'name' => $d->name, 'kind' => $d->kind, 'file_name' => $d->file_name, 'file_size' => $d->file_size,
                     'match' => $d->match, 'match_items' => $d->match_items ?? [], 'match_tag' => $d->match_tag, 'per' => $d->per,
+                    'file_type' => $d->kind === 'file' ? strtoupper((string) (array_search($d->file_mime ?: 'application/pdf', ProductDocument::MIMES, true) ?: 'pdf')) : null,
+                    'link_days' => $d->link_days, 'show_on_order_page' => $d->show_on_order_page,
                     'certificate' => $d->certificateSettings(), 'active' => $d->active, 'sent' => (int) ($sent[$d->id] ?? 0),
                     'has_logo' => ProductDocument::whereKey($d->id)->whereNotNull('logo')->exists(),
                     'preview' => route('app.automation.documents.preview', ['document' => $d->id], false),
                 ]),
             'linkDays' => IssuedDocument::LINK_DAYS,
+            'linkOptions' => ProductDocument::LINK_DAYS,
+            'fileTypes' => array_values(array_unique(array_map('strtoupper', array_keys(ProductDocument::MIMES)))),
+            'accept' => implode(',', array_map(fn ($e) => '.'.$e, array_keys(ProductDocument::MIMES))),
+            'maxMb' => ProductDocuments::bucket() ? ProductDocument::MAX_MB : 10,
             // Free read-only preview (G29): documents can be built; emails send them on the plan that has them.
             'unlock' => $store->planIncludes('product_documents') ? null : \App\Support\Plans::unlockMessage('product_documents', 'send them with your emails', $store),
         ]);
@@ -62,7 +71,9 @@ class ProductDocumentController extends Controller
     public function destroy(Store $store, int $document): RedirectResponse
     {
         $this->gate($store);
-        $this->find($store, $document)->delete();
+        $doc = $this->find($store, $document);
+        app(ProductDocuments::class)->deleteFile($doc);
+        $doc->delete();
 
         return redirect()->to(app_route('app.automation.documents', ['notice' => 'document_deleted']));
     }
@@ -72,8 +83,12 @@ class ProductDocumentController extends Controller
     {
         $this->gate($store);
 
-        return response($documents->sample($store, $this->find($store, $document)), 200, [
-            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="sample.pdf"', 'Cache-Control' => 'private, no-store',
+        $doc = $this->find($store, $document);
+        $mime = $doc->kind === 'file' ? ($doc->file_mime ?: 'application/pdf') : 'application/pdf';
+        $ext = array_search($mime, ProductDocument::MIMES, true) ?: 'pdf';
+
+        return response($documents->sample($store, $doc), 200, [
+            'Content-Type' => $mime, 'Content-Disposition' => 'inline; filename="sample.'.$ext.'"', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
@@ -86,9 +101,16 @@ class ProductDocumentController extends Controller
         if (! $to) {
             throw ValidationException::withMessages(['test' => 'Your Shopify account has no email address to send the test to.']);
         }
+        if ($doc->kind === 'file' && (int) $doc->file_size > ProductDocuments::MAX_ATTACH) {
+            $result = $sender->send(OutgoingEmail::fromText($to, 'Test: '.$doc->name, "\"{$doc->name}\" is larger than 10 MB, so workflow emails send it as a download link instead of an attachment. Customers can also download it from their order page when \"Show on the customer's order page\" is on.",
+                ['fromName' => $store->name ?: null, 'category' => 'automation', 'storeId' => $store->id]));
+
+            return redirect()->to(app_route('app.automation.documents', ['notice' => $result->ok() ? 'document_test_sent' : 'document_test_failed', 'open' => $doc->id]));
+        }
         $result = $sender->send(OutgoingEmail::fromText($to, 'Test: '.$doc->name, "This is how \"{$doc->name}\" looks when a workflow email sends it. The attached sample uses made-up order details.", [
             'fromName' => $store->name ?: null, 'category' => 'automation', 'storeId' => $store->id,
-            'attachments' => [['name' => 'sample-'.preg_replace('/[^A-Za-z0-9]+/', '-', strtolower($doc->name)).'.pdf', 'mime' => 'application/pdf', 'data' => $documents->sample($store, $doc)]],
+            'attachments' => [['name' => 'sample-'.preg_replace('/[^A-Za-z0-9]+/', '-', strtolower($doc->name)).'.'.($doc->kind === 'file' ? (array_search($doc->file_mime ?: 'application/pdf', ProductDocument::MIMES, true) ?: 'pdf') : 'pdf'),
+                'mime' => $doc->kind === 'file' ? ($doc->file_mime ?: 'application/pdf') : 'application/pdf', 'data' => $documents->sample($store, $doc)]],
         ]));
 
         return redirect()->to(app_route('app.automation.documents', ['notice' => $result->ok() ? 'document_test_sent' : 'document_test_failed', 'open' => $doc->id]));
@@ -109,6 +131,8 @@ class ProductDocumentController extends Controller
             'match_tag' => ['nullable', 'string', 'max:120'],
             'per' => ['required', 'in:item,line,order'],
             'active' => ['boolean'],
+            'show_on_order_page' => ['boolean'],
+            'link_days' => ['nullable', 'integer', 'in:'.implode(',', array_keys(ProductDocument::LINK_DAYS))],
             'remove_logo' => ['boolean'],
             'certificate.heading' => ['nullable', 'string', 'max:80'],
             'certificate.intro' => ['nullable', 'string', 'max:120'],
@@ -127,19 +151,17 @@ class ProductDocumentController extends Controller
             if (in_array($data['match'] ?? '', ['products', 'collection'], true) && empty($data['match_items'])) {
                 $v->errors()->add('match_items', ($data['match'] ?? '') === 'collection' ? 'Choose a collection.' : 'Choose at least one product.');
             }
-            if (($data['kind'] ?? '') === 'file' && ! $request->hasFile('file') && ($creating || ! $document->file_data)) {
-                $v->errors()->add('file', 'Upload the PDF to send.');
+            if (($data['kind'] ?? '') === 'file' && ! $request->hasFile('file') && ($creating || (! $document->file_data && ! $document->file_path))) {
+                $v->errors()->add('file', 'Upload the file to share.');
             }
         });
         $data = $validator->validate();
 
-        if ($request->hasFile('file')) {
-            $file = $request->file('file');
-            $bytes = (string) file_get_contents($file->getRealPath());
-            if (! str_starts_with($bytes, '%PDF') || strlen($bytes) > ProductDocument::MAX_FILE) {
-                throw ValidationException::withMessages(['file' => 'Upload a PDF of 10 MB or less.']);
+        if ($request->hasFile('file') && ($data['kind'] ?? '') === 'file') {
+            $document->store_id ??= $request->route('store')?->id;
+            if ($error = app(ProductDocuments::class)->storeUpload($document, $request->file('file'))) {
+                throw ValidationException::withMessages(['file' => $error]);
             }
-            $document->fill(['file_name' => mb_substr(preg_replace('/[^\w .()-]+/u', '', $file->getClientOriginalName()) ?: 'document.pdf', 0, 160), 'file_size' => strlen($bytes), 'file_data' => base64_encode($bytes)]);
         }
         if ($request->hasFile('logo')) {
             $logo = $request->file('logo');
@@ -161,9 +183,12 @@ class ProductDocumentController extends Controller
             'match_tag' => $match === 'tag' ? trim((string) $data['match_tag']) : null,
             'certificate' => array_intersect_key((array) ($data['certificate'] ?? []), array_flip(['heading', 'intro', 'owns', 'show_name', 'serial_prefix', 'signature', 'footer', 'show_qr', 'accent'])),
             'active' => $data['active'] ?? true,
+            'show_on_order_page' => (bool) ($data['show_on_order_page'] ?? false),
+            'link_days' => (int) ($data['link_days'] ?? 30),
         ]);
         if ($data['kind'] === 'certificate') {
-            $document->fill(['file_name' => null, 'file_size' => null, 'file_data' => null]);
+            app(ProductDocuments::class)->deleteFile($document);
+            $document->fill(['file_name' => null, 'file_size' => null, 'file_data' => null, 'file_path' => null, 'file_mime' => null]);
         }
         $document->save();
     }
