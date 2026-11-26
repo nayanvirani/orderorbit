@@ -40,6 +40,8 @@
                         @error('topic')<span class="err">{{ $message }}</span>@enderror
                     </label>
                     <label class="fld full">{{ $f['message'] }}<textarea name="message" required>{{ old('message') }}</textarea>@error('message')<span class="err">{{ $message }}</span>@enderror</label>
+                    {{-- Growvia's own captcha: a new sum each time the form is shown. --}}
+                    <label class="fld">{{ $f['captcha'] ?? 'Quick check' }}: {{ \App\Support\Captcha::question('contact') }}<input name="captcha" inputmode="numeric" pattern="[0-9]*" maxlength="3" required autocomplete="off">@error('captcha')<span class="err">{{ $message }}</span>@enderror</label>
                     <div style="position:absolute;left:-9999px" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"></div>
                 </div>
                 <div class="row"><button class="btn primary" type="submit" data-event="contact_submitted">{{ $f['send'] }}</button></div>

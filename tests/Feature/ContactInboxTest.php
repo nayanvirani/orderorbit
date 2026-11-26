@@ -35,7 +35,8 @@ class ContactInboxTest extends TestCase
     public function test_a_website_message_reaches_the_inbox_and_the_team_email(): void
     {
         $store = $this->installedStore();
-        $this->post('/contact', ['name' => 'Ana R.', 'email' => 'ana@example.com', 'topic' => 'Setup', 'store_url' => 'https://'.$store->shop_domain.'/', 'message' => 'Can a box mix two collections?'])
+        $this->withSession(['captcha' => ['contact' => ['answer' => hash('sha256', '11'.config('app.key')), 'at' => time() - 10]]]);
+        $this->post('/contact', ['captcha' => '11', 'name' => 'Ana R.', 'email' => 'ana@example.com', 'topic' => 'Setup', 'store_url' => 'https://'.$store->shop_domain.'/', 'message' => 'Can a box mix two collections?'])
             ->assertSessionHas('contact_sent');
 
         $m = ContactSubmission::sole();

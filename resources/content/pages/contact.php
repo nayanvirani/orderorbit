@@ -32,6 +32,7 @@ return [
             'Feature request' => 'Feature request',
         ],
         'message' => 'Message',
+        'captcha' => 'Quick check',
         'send' => 'Send message',
         'privacy' => 'By sending, you agree to the [Privacy Policy](/privacy).',
         'sent' => 'Thanks — your message is in. You\'ll get a reply within one business day.',

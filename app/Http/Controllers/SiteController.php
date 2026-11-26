@@ -212,6 +212,10 @@ class SiteController extends Controller
             'message.required' => 'Please add a message.',
             'message.min' => 'Tell us a little more (at least 20 characters).',
         ]);
+        // Growvia's own captcha (a sum, answered between 3 seconds and 2 hours after the form loaded).
+        if ($captcha = \App\Support\Captcha::check('contact', $request->input('captcha'))) {
+            return back()->withInput($request->except('captcha'))->withErrors(['captcha' => $captcha]);
+        }
         // Messages are for Growvia and the sender's own store: the address must be a real Shopify store.
         $store = ContactSubmission::verifyStore($data['store_url']);
         if ($store === false) {
