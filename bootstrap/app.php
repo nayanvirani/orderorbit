@@ -32,7 +32,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Embedded requests authenticate with App Bridge session tokens (third-party
         // iframe cookies are unreliable); webhooks authenticate with HMAC.
-        $middleware->validateCsrfTokens(except: ['app/*', 'app', 'webhooks/*', 'api/pixel', 'api/post-purchase/*']);
+        $middleware->validateCsrfTokens(except: ['app/*', 'app', 'webhooks/*', 'api/pixel', 'api/post-purchase/*', 't']);
+        // Set by the website's cookie banner in the browser, so it isn't encrypted.
+        $middleware->encryptCookies(except: ['gv_consent']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

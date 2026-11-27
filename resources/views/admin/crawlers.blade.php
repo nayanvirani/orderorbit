@@ -13,6 +13,29 @@
     </div>
 </div>
 
+<section class="ad-card flush">
+    <header><h2>Crawlers seen in the last 30 days</h2><span class="ad-muted">Every bot that visited the website or read robots.txt, busiest first</span></header>
+    <div class="ad-scroll"><table class="ad-table">
+        <thead><tr><th>Crawler</th><th>Type</th><th class="num">Requests</th><th class="num">Refused</th><th>Last page</th><th>Last seen</th><th>Now</th><th></th></tr></thead>
+        <tbody>
+            @php($types = collect($groups)->map(fn ($g) => $g['label'])->all() + ['other' => 'Other bots'])
+            @forelse ($seen as $b)
+                <tr>
+                    <td><b>{{ $b->bot }}</b><div class="ad-muted ad-small ad-clip" title="{{ $b->user_agent }}">{{ \Illuminate\Support\Str::limit($b->user_agent, 70) }}</div></td>
+                    <td>{{ $types[$b->bot_group] ?? $b->bot_group }}</td>
+                    <td class="num">{{ number_format($b->hits) }}</td>
+                    <td class="num">{{ number_format($b->blocked_hits) }}</td>
+                    <td><code>{{ $b->last_path }}</code></td>
+                    <td>{{ $b->last_seen_at ? \Illuminate\Support\Carbon::parse($b->last_seen_at)->diffForHumans() : '' }}</td>
+                    <td><span class="ad-badge {{ $b->blocked ? 'bad' : 'ok' }}">{{ $b->blocked ? 'Blocked' : 'Allowed' }}</span></td>
+                    <td><form method="POST" action="{{ route('admin.crawlers.bot') }}">@csrf<input type="hidden" name="bot" value="{{ $b->bot }}"><input type="hidden" name="block" value="{{ $b->blocked ? 0 : 1 }}"><button class="ad-btn">{{ $b->blocked ? 'Allow' : 'Block' }}</button></form></td>
+                </tr>
+            @empty <tr><td colspan="8" class="ad-empty">No crawlers seen yet.</td></tr> @endforelse
+        </tbody>
+    </table></div>
+    <p class="ad-muted" style="padding:0 16px 14px">App code and private links are always hidden from every crawler, search engines included: {{ implode(', ', $codePaths) }}. Only the public pages can be crawled for SEO.</p>
+</section>
+
 <form method="POST" action="{{ route('admin.crawlers.update') }}" class="ad-form" data-crawlers>
     @csrf
     @foreach ($groups as $key => $group)

@@ -192,6 +192,11 @@
         </div>
     </footer>
 
+    {{-- Cookie choice for the website's own analytics (shown until the visitor picks). --}}
+    <div class="gv-consent" data-consent hidden role="region" aria-label="Cookie choice">
+        <p>We use one cookie to count visits and see which pages help. No ads, nothing sold or shared. <a href="{{ url('/legal/cookies') }}">Cookie policy</a></p>
+        <div class="gv-consent-actions"><button type="button" class="btn secondary" data-consent-choice="no">No thanks</button><button type="button" class="btn primary" data-consent-choice="yes">Accept</button></div>
+    </div>
     <script src="{{ asset('js/site.js') }}?v={{ filemtime(public_path('js/site.js')) }}" defer></script>
     @stack('scripts')
 </body>

@@ -57,7 +57,17 @@ Route::get('/site-access/lock', [SiteController::class, 'lock'])->name('site.loc
 Route::get('/robots.txt', [SiteController::class, 'robots'])->name('site.robots');
 
 // Public website (Part A)
-Route::controller(SiteController::class)->name('site.')->middleware([\App\Http\Middleware\CompanyDomain::class, \App\Http\Middleware\BlockCrawlers::class, \App\Http\Middleware\SitePreviewGate::class])->group(function () {
+// Website analytics beacon: time on page and clicks on tracked buttons (no cookies needed).
+Route::post('/t', function (\Illuminate\Http\Request $request) {
+    $data = $request->validate(['h' => ['required', 'string', 'regex:/^[A-Za-z0-9]{20}$/'], 'd' => ['nullable', 'integer', 'min:0'], 'e' => ['nullable', 'string', 'max:60'], 'l' => ['nullable', 'string', 'max:200']]);
+    if (! \App\Support\Crawlers::identify((string) $request->userAgent())) {
+        \App\Services\Website\SiteAnalytics::beacon($data['h'], isset($data['d']) ? (int) $data['d'] : null, $data['e'] ?? null, $data['l'] ?? null);
+    }
+
+    return response()->noContent();
+})->middleware('throttle:240,1')->name('site.beacon');
+
+Route::controller(SiteController::class)->name('site.')->middleware([\App\Http\Middleware\CompanyDomain::class, \App\Http\Middleware\BlockCrawlers::class, \App\Http\Middleware\SitePreviewGate::class, \App\Http\Middleware\TrackSiteVisit::class])->group(function () {
     Route::get('/', 'home')->name('home');
     Route::get('/how-it-works', 'how')->name('how');
     Route::get('/features', 'features')->name('features');
@@ -408,10 +418,16 @@ Route::prefix('app')->middleware(['shopify.auth', 'spa', \App\Http\Middleware\St
 Route::withoutMiddleware($stateless)->get('/storefront/{file}', function (string $file) {
     $path = base_path('extensions/orderorbit-theme/assets/'.$file);
     abort_unless(is_file($path), 404);
+    // App code is for the builder preview, not for crawlers (counted in Crawlers & SEO).
+    if ($bot = \App\Support\Crawlers::identify((string) request()->userAgent())) {
+        \App\Support\Crawlers::recordHit($bot[0], $bot[1], '/storefront/'.$file, true, (string) request()->userAgent());
+        abort(403);
+    }
 
     return response()->file($path, [
         'Content-Type' => str_ends_with($file, '.css') ? 'text/css' : 'application/javascript',
         'Cache-Control' => 'public, max-age=300',
+        'X-Robots-Tag' => 'noindex, nofollow, noarchive',
     ]);
 })->where('file', 'orderorbit\.(js|css)|oo-[a-z\-]+\.js')->name('storefront.asset');
 
@@ -437,6 +453,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/ops', [\App\Http\Controllers\Admin\OpsController::class, 'index'])->middleware('admin.can:failures')->name('ops');
             // Usage insights (G27).
             Route::get('/usage', [\App\Http\Controllers\Admin\UsageInsightsController::class, 'index'])->middleware('admin.can:analytics')->name('usage');
+            Route::get('/website-analytics', [\App\Http\Controllers\Admin\WebsiteAnalyticsController::class, 'index'])->middleware('admin.can:analytics')->name('site-analytics');
+            Route::get('/website-analytics/visitors/{visitor}', [\App\Http\Controllers\Admin\WebsiteAnalyticsController::class, 'visitor'])->whereNumber('visitor')->middleware('admin.can:analytics')->name('site-analytics.visitor');
             Route::get('/usage/export', [\App\Http\Controllers\Admin\UsageInsightsController::class, 'export'])->middleware('admin.can:analytics')->name('usage.export');
             Route::post('/ops/{alert}/resolve', [\App\Http\Controllers\Admin\OpsController::class, 'resolve'])->whereNumber('alert')->middleware('admin.can:failures')->name('ops.resolve');
             Route::get('/analytics', 'analytics')->middleware('admin.can:analytics')->name('analytics');
@@ -565,6 +583,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/crawlers', 'show')->name('crawlers');
             Route::post('/crawlers', 'update')->name('crawlers.update');
             Route::post('/crawlers/reset', 'reset')->name('crawlers.reset');
+            Route::post('/crawlers/bot', 'bot')->name('crawlers.bot');
         });
 
         Route::middleware('admin.can:settings')->controller(\App\Http\Controllers\Admin\WebsiteController::class)->group(function () {

@@ -12,6 +12,8 @@ php artisan migrate --force
 php artisan storage:link || true
 php artisan optimize:clear
 php artisan optimize
+# Countries for the website analytics (DB-IP Lite); downloaded in the background so start-up isn't slowed.
+(php artisan orderorbit:geoip-update --if-missing >/dev/null 2>&1 &) || true
 
 echo "Starting Laravel server ..."
 exec docker-php-entrypoint frankenphp run --config /Caddyfile --adapter caddyfile

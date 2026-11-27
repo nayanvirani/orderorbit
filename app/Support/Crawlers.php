@@ -104,6 +104,82 @@ class Crawlers
 
     public const DEFAULT_PATHS = ['/app', '/admin', '/webhooks', '/templates/previews.json'];
 
+    /**
+     * App code, private links and APIs: hidden from every crawler in robots.txt whatever the settings
+     * (search engines included); known crawlers are also refused on the storefront code route.
+     */
+    public const CODE_PATHS = ['/app', '/admin', '/webhooks', '/api/', '/spa/', '/storefront/', '/documents/', '/verify/', '/goodbye/', '/emails/',
+        '/site-access', '/t', '/templates/previews.json', '/js/checkout-preview.js', '/js/admin-content.js'];
+
+    /** The paths robots.txt hides: the code paths plus the ones set in the admin. */
+    public static function hiddenPaths(?array $settings = null): array
+    {
+        return array_values(array_unique(array_merge(self::CODE_PATHS, ($settings ?? self::settings())['paths'])));
+    }
+
+    /**
+     * Which crawler a user agent is: [name, group key] for a known bot, [name taken from the user
+     * agent, 'other'] for any other bot, crawler or scraper, or null for a person's browser.
+     */
+    public static function identify(string $agent): ?array
+    {
+        $lower = strtolower(trim($agent));
+        if ($lower === '') {
+            return ['No user agent', 'other'];
+        }
+        foreach (self::GROUPS as $key => $group) {
+            foreach ($group['bots'] as $bot => $parts) {
+                foreach ($parts as $part) {
+                    if (str_contains($lower, $part)) {
+                        return [$bot, $key];
+                    }
+                }
+            }
+        }
+        if (preg_match('/([a-z0-9][a-z0-9._-]{0,40}?(?:bot|crawler|spider|scraper|fetcher|slurp|archiver))\b/i', $agent, $m)) {
+            return [mb_substr($m[1], 0, 60), 'other'];
+        }
+
+        return null;
+    }
+
+    /**
+     * Blocks or allows one crawler from the activity list: a known bot's switch, or (for any other
+     * bot) its name in the extra blocked user agents.
+     */
+    public static function setBlocked(string $name, bool $block): void
+    {
+        $s = self::settings();
+        $known = collect(self::GROUPS)->contains(fn ($g) => isset($g['bots'][$name]));
+        if ($known) {
+            $s['blocked'][$name] = $block;
+        } else {
+            $list = array_values(array_filter($s['custom_blocked'], fn ($a) => strcasecmp($a, $name) !== 0));
+            $s['custom_blocked'] = $block ? array_slice(array_merge($list, [$name]), 0, 100) : $list;
+        }
+        DB::table('platform_settings')->updateOrInsert(['key' => self::KEY], ['value' => json_encode($s), 'updated_at' => now(), 'created_at' => now()]);
+        Cache::forget(self::CACHE);
+    }
+
+    /** Counts a crawler's request for Crawlers & SEO › Crawlers seen (one row per crawler per day). */
+    public static function recordHit(string $name, string $group, string $path, bool $blocked, string $agent): void
+    {
+        try {
+            $day = now()->toDateString();
+            $row = ['day' => $day, 'bot' => mb_substr($name, 0, 80)];
+            $updated = DB::table('crawler_hits')->where($row)->update([
+                'hits' => DB::raw('hits + 1'), 'blocked_hits' => DB::raw('blocked_hits + '.($blocked ? 1 : 0)),
+                'last_path' => mb_substr($path, 0, 255), 'user_agent' => mb_substr($agent, 0, 255), 'last_seen_at' => now(),
+            ]);
+            if (! $updated) {
+                DB::table('crawler_hits')->insertOrIgnore($row + ['bot_group' => $group, 'hits' => 1, 'blocked_hits' => $blocked ? 1 : 0,
+                    'last_path' => mb_substr($path, 0, 255), 'user_agent' => mb_substr($agent, 0, 255), 'last_seen_at' => now()]);
+            }
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
     /** @return array{blocked: array<string, bool>, custom_blocked: list<string>, custom_allowed: list<string>, paths: list<string>, enforce: bool, noai: bool} */
     public static function settings(): array
     {
@@ -269,11 +345,11 @@ class Crawlers
             $out[] = 'Disallow: /';
             $out[] = '';
         }
-        $paths = fn () => array_map(fn ($p) => 'Disallow: '.$p, $s['paths']);
+        $paths = fn () => array_map(fn ($p) => 'Disallow: '.$p, self::hiddenPaths($s));
         if (self::searchOpen($s)) {
             $out[] = '# Everyone else';
             $out[] = 'User-agent: *';
-            array_push($out, ...($s['paths'] ? $paths() : ['Disallow:']));
+            array_push($out, ...$paths());
             $out[] = '';
             $out[] = 'Sitemap: '.$sitemap;
         } else {

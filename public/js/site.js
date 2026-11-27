@@ -6,10 +6,35 @@
     window.dataLayer = window.dataLayer || [];
     const track = (event, props = {}) => window.dataLayer.push({ event, ...props, page: location.pathname });
     track('page_view');
+
+    // Growvia's own website analytics: time on page and clicks on tracked buttons, sent to /t
+    // with the page's token (the page view itself is counted by the server).
+    const hit = (document.querySelector('meta[name="gv-hit"]') || {}).content;
+    const started = Date.now();
+    let timed = false;
+    const beacon = (data) => {
+        if (!hit) return;
+        const body = new URLSearchParams({ h: hit, ...data });
+        if (!(navigator.sendBeacon && navigator.sendBeacon('/t', body))) fetch('/t', { method: 'POST', body, keepalive: true }).catch(() => {});
+    };
+    addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && !timed) { timed = true; beacon({ d: String(Date.now() - started) }); }
+    });
     document.addEventListener('click', (e) => {
         const el = e.target.closest('[data-event]');
-        if (el) track(el.dataset.event, { label: el.textContent.trim().slice(0, 80) });
+        if (!el) return;
+        const label = el.textContent.trim().slice(0, 80);
+        track(el.dataset.event, { label });
+        beacon({ e: el.dataset.event, l: label });
     });
+
+    // Cookie banner: the choice is remembered for a year; Accept lets the visitor be recognised on later visits.
+    const consent = $('[data-consent]');
+    if (consent && !/(?:^|; )gv_consent=/.test(document.cookie)) consent.hidden = false;
+    $$('[data-consent-choice]').forEach((b) => b.addEventListener('click', () => {
+        document.cookie = 'gv_consent=' + b.dataset.consentChoice + '; Max-Age=31536000; Path=/; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+        if (consent) consent.hidden = true;
+    }));
 
     // Header shadow on scroll
     const header = $('[data-header]');

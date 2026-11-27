@@ -17,10 +17,21 @@ class BlockCrawlers
     public function handle(Request $request, Closure $next): Response
     {
         $settings = Crawlers::settings();
+        $agent = (string) $request->userAgent();
+        // Which crawler this is (null for a person), counted for Crawlers & SEO › Crawlers seen.
+        $bot = Crawlers::identify($agent);
+        $request->attributes->set('crawler', $bot);
 
         // Local and test runs drive the site with headless browsers and HTTP clients.
-        if ($settings['enforce'] && ! app()->environment('local', 'testing') && Crawlers::blocks((string) $request->userAgent(), $settings)) {
+        if ($settings['enforce'] && ! app()->environment('local', 'testing') && Crawlers::blocks($agent, $settings)) {
+            if ($bot) {
+                Crawlers::recordHit($bot[0], $bot[1], '/'.ltrim($request->path(), '/'), true, $agent);
+            }
+
             return response("Automated access to this website isn't allowed.\n", 403, ['Content-Type' => 'text/plain; charset=UTF-8', 'X-Robots-Tag' => 'noindex, nofollow, noai, noimageai']);
+        }
+        if ($bot) {
+            Crawlers::recordHit($bot[0], $bot[1], '/'.ltrim($request->path(), '/'), false, $agent);
         }
 
         $response = $next($request);

@@ -594,3 +594,11 @@ table.compare { width: 100%; min-width: 760px; border-collapse: collapse; font-s
 .tpl-locked p { margin: 0; max-width: 680px; opacity: .8; font-size: 16.5px; line-height: 1.6; }
 .tpl-locked .btn { flex: none; }
 @media (max-width: 760px) { .tpl-locked { flex-direction: column; align-items: flex-start; padding: 28px 22px; } }
+
+/* Cookie choice for the website analytics */
+.gv-consent { position: fixed; z-index: 60; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: 720px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 18px; background: var(--c-surface); color: var(--c-text); border: 1px solid var(--c-line); border-radius: 14px; box-shadow: 0 12px 40px rgba(21, 18, 59, .16); }
+.gv-consent[hidden] { display: none; }
+.gv-consent p { margin: 0; flex: 1 1 320px; font-size: 14px; line-height: 1.5; color: var(--c-muted); }
+.gv-consent a { color: var(--c-accent); }
+.gv-consent-actions { display: flex; gap: 8px; }
+.gv-consent .btn { padding: 8px 14px; font-size: 14px; }

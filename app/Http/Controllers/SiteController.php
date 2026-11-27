@@ -121,6 +121,11 @@ class SiteController extends Controller
     /** /robots.txt: crawler rules for the public website, from the Internal Admin (Crawlers & SEO). */
     public function robots(): \Illuminate\Http\Response
     {
+        // Crawlers read robots.txt first: counted in Crawlers & SEO › Crawlers seen.
+        if ($bot = \App\Support\Crawlers::identify((string) request()->userAgent())) {
+            \App\Support\Crawlers::recordHit($bot[0], $bot[1], '/robots.txt', false, (string) request()->userAgent());
+        }
+
         return response(\App\Support\Crawlers::robotsTxt(route('site.sitemap')), 200, ['Content-Type' => 'text/plain; charset=UTF-8', 'Cache-Control' => 'public, max-age=300']);
     }
 
@@ -225,6 +230,8 @@ class SiteController extends Controller
 
         try {
             $submission = ContactSubmission::create($data + ['ip' => $request->ip(), 'store_id' => ContactSubmission::matchStore($data['store_url'] ?? null)]);
+            // Website analytics: this visitor now has a name, email and store.
+            \App\Services\Website\SiteAnalytics::identify($request, $submission);
             // Tell the team after the visitor's page has been answered.
             defer(fn () => \App\Support\TeamAlert::send(
                 "New contact message: {$submission->topic} from {$submission->name}",

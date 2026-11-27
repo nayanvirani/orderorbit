@@ -34,6 +34,9 @@ class PruneAnalytics extends Command
             }
         }
         $this->info("Pruned {$deleted} analytics events older than ".self::RETENTION_DAYS.' days.');
+        // Website analytics: page views after 13 months, visitors' IP addresses after 90 days.
+        [$hits, $visitors] = \App\Services\Website\SiteAnalytics::prune();
+        $this->info("Pruned {$hits} website page views and {$visitors} website visitors older than 13 months.");
 
         $purchases = RecentPurchase::where('purchased_at', '<', now()->subDays(RecentPurchase::MAX_DAYS))->delete();
         $this->info("Pruned {$purchases} Sales pop purchases older than ".RecentPurchase::MAX_DAYS.' days.');
