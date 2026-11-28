@@ -36,6 +36,21 @@
                     <small><code>## Heading</code> starts a section (and an "On this page" link) · <code>**bold**</code> · <code>- item</code> · <code>1. step</code> · <code>[text](https://…)</code> · tables with <code>| a | b |</code></small>
                 </label>
             </section>
+
+            {{-- Questions and answers: shown at the end of the article and marked up for Google (FAQ rich results). --}}
+            @php($faqs = old('faqs', $post->faqs ?: []))
+            @php($faqs = array_pad(array_values((array) $faqs), max(3, count((array) $faqs) + 1), ['question' => '', 'answer' => '']))
+            <section class="ad-card">
+                <h2>Questions and answers</h2>
+                <p class="ad-muted" style="margin-top:0">Shown at the end of the article under "Questions", and marked up so Google can show them in results. Empty rows are skipped. Up to 10.</p>
+                @foreach (array_slice($faqs, 0, 10) as $i => $f)
+                    <div class="ad-fields" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px">
+                        <label style="grid-column:1/-1">Question {{ $i + 1 }}<input name="faqs[{{ $i }}][question]" value="{{ $f['question'] ?? '' }}" maxlength="200"></label>
+                        <label style="grid-column:1/-1">Answer<textarea name="faqs[{{ $i }}][answer]" rows="2" maxlength="1000">{{ $f['answer'] ?? '' }}</textarea></label>
+                    </div>
+                @endforeach
+                <small class="ad-muted">Save to get another empty row.</small>
+            </section>
         </div>
 
         <aside>
@@ -67,9 +82,31 @@
 
             <section class="ad-card">
                 <h2>Search engines</h2>
-                <label>SEO title<input name="seo_title" value="{{ old('seo_title', $post->seo_title) }}" maxlength="160"><small>Empty uses the title. Best under 60 characters.</small></label>
-                <label style="margin-top:12px">Meta description<textarea name="seo_description" rows="3" maxlength="300">{{ old('seo_description', $post->seo_description) }}</textarea><small>Empty uses the summary. Best under 160 characters.</small></label>
+                <label>Focus keyword<input name="focus_keyword" value="{{ old('focus_keyword', $post->focus_keyword) }}" maxlength="120" placeholder="how to test shopify checkout"><small>The phrase people search for. The SEO check below uses it.</small></label>
+                <label style="margin-top:12px">SEO title<input name="seo_title" value="{{ old('seo_title', $post->seo_title) }}" maxlength="160"><small>Empty uses the title. Best 30–60 characters.</small></label>
+                <label style="margin-top:12px">Meta description<textarea name="seo_description" rows="3" maxlength="300">{{ old('seo_description', $post->seo_description) }}</textarea><small>Empty uses the summary. Best 120–160 characters.</small></label>
+                <label style="margin-top:12px">Social share image (optional)<input name="og_image" value="{{ old('og_image', $post->og_image) }}" maxlength="500" placeholder="https://…/image.png"><small>Shown when the article is shared (1200 × 630). Empty uses the website's image.</small></label>
+                <label style="margin-top:12px">Canonical address (optional)<input name="canonical_url" value="{{ old('canonical_url', $post->canonical_url) }}" maxlength="300" placeholder="{{ $post->exists ? $post->url() : 'https://…' }}"><small>Only when this article was first published elsewhere. Empty uses its own address.</small></label>
+                <label class="ad-check" style="margin-top:12px"><input type="checkbox" name="noindex" value="1" @checked(old('noindex', $post->noindex))><span>Hide from search engines (noindex)<small>The article stays on the blog but isn't in Google or the sitemap.</small></span></label>
             </section>
+
+            @if ($post->exists)
+                @php($checks = $post->seoChecks())
+                @php($applies = array_filter($checks, fn ($c) => $c[1] !== null))
+                @php($passed = count(array_filter($applies, fn ($c) => $c[1])))
+                <section class="ad-card">
+                    <h2>SEO check <span class="ad-badge {{ $passed === count($applies) ? 'ok' : ($passed >= count($applies) * 0.7 ? 'warn' : 'bad') }}">{{ $passed }} of {{ count($applies) }}</span></h2>
+                    <p class="ad-muted" style="margin-top:0">From the saved article. Common search guidelines, not a promise of ranking.</p>
+                    <ul style="list-style:none;padding:0;margin:0;display:grid;gap:8px">
+                        @foreach ($checks as [$label, $ok, $tip])
+                            <li style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px">
+                                <span aria-hidden="true" style="flex:none;width:18px;text-align:center;font-weight:700;color:{{ $ok === null ? '#8a8aa0' : ($ok ? '#0c7a43' : '#b4232c') }}">{{ $ok === null ? '–' : ($ok ? '✓' : '✗') }}</span>
+                                <span><b>{{ $label }}</b>@if ($ok !== true)<br><span class="ad-muted">{{ $tip }}</span>@endif</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
+            @endif
         </aside>
     </div>
 </form>

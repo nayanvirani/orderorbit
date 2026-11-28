@@ -91,7 +91,7 @@ class BlogController extends Controller
     {
         $request->merge(['slug' => Str::slug((string) ($request->input('slug') ?: $request->input('title')))]);
 
-        return $request->validate([
+        $data = $request->validate([
             'title' => ['required', 'string', 'max:160'],
             'slug' => ['required', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/', 'max:120', Rule::unique('blog_posts', 'slug')->ignore($post?->id)],
             'category' => ['nullable', 'string', 'max:40'],
@@ -100,8 +100,21 @@ class BlogController extends Controller
             'feature' => ['nullable', Rule::in(array_keys(Content::features()))],
             'seo_title' => ['nullable', 'string', 'max:160'],
             'seo_description' => ['nullable', 'string', 'max:300'],
+            'focus_keyword' => ['nullable', 'string', 'max:120'],
+            'canonical_url' => ['nullable', 'url', 'starts_with:https://', 'max:300'],
+            'og_image' => ['nullable', 'url', 'starts_with:https://', 'max:500'],
+            'faqs' => ['nullable', 'array', 'max:10'],
+            'faqs.*.question' => ['nullable', 'string', 'max:200'],
+            'faqs.*.answer' => ['nullable', 'string', 'max:1000'],
             'published_at' => ['nullable', 'date'],
-        ], ['slug.unique' => 'Another article already uses this address.']);
+        ], ['slug.unique' => 'Another article already uses this address.', 'canonical_url.starts_with' => 'Use a full https:// address.', 'og_image.starts_with' => 'Use a full https:// image address.']);
+        // Questions need both parts; empty rows are dropped.
+        $data['faqs'] = array_values(array_map(fn ($f) => ['question' => trim((string) $f['question']), 'answer' => trim((string) $f['answer'])],
+            array_filter((array) ($data['faqs'] ?? []), fn ($f) => trim((string) ($f['question'] ?? '')) !== '' && trim((string) ($f['answer'] ?? '')) !== '')));
+        $data['noindex'] = $request->boolean('noindex');
+        $data['focus_keyword'] = isset($data['focus_keyword']) ? mb_strtolower(trim($data['focus_keyword'])) : null;
+
+        return $data;
     }
 
     /** Fields to save; the button pressed decides the status (publish, unpublish or keep). */

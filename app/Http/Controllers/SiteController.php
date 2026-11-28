@@ -308,7 +308,7 @@ class SiteController extends Controller
         }
         // Blog posts carry their last change, so search engines re-read edited articles.
         $modified = [];
-        foreach (BlogPost::live()->get(['slug', 'updated_at', 'published_at']) as $post) {
+        foreach (BlogPost::live()->where('noindex', false)->get(['slug', 'updated_at', 'published_at']) as $post) {
             $urls[] = $url = route('site.blog.post', $post->slug);
             $modified[$url] = ($post->updated_at ?? $post->published_at)?->toDateString();
         }

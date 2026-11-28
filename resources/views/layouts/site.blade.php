@@ -6,15 +6,15 @@
     <script>document.documentElement.classList.add('js');</script>
     <title>@yield('title', 'Growvia | Shopify CRO, Checkout & Upsell App')</title>
     <meta name="description" content="@yield('description', 'Bundles, progressive gifts, upsells, checkout blocks, automation, analytics and A/B testing for Shopify — in one app.')">
-    <link rel="canonical" href="{{ url()->current() }}">
+    <link rel="canonical" href="@yield('canonical', url()->current())">
     {{-- Crawler rules from the Internal Admin (Crawlers & SEO), with /robots.txt. --}}
-    <meta name="robots" content="{{ \App\Support\Crawlers::robotsTag() }}">
+    <meta name="robots" content="@hasSection('robots')@yield('robots')@else{{ \App\Support\Crawlers::robotsTag() }}@endif">
     <meta property="og:site_name" content="Growvia">
-    <meta property="og:type" content="website">
+    <meta property="og:type" content="@yield('og_type', 'website')">
     <meta property="og:title" content="@yield('title', 'Growvia | Shopify CRO, Checkout & Upsell App')">
     <meta property="og:description" content="@yield('description', 'Bundles, progressive gifts, upsells, checkout blocks, automation, analytics and A/B testing for Shopify — in one app.')">
     <meta property="og:url" content="{{ url()->current() }}">
-    <meta property="og:image" content="{{ asset('images/og/growvia.png') }}">
+    <meta property="og:image" content="@yield('og_image', asset('images/og/growvia.png'))">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="Growvia: bundles, upsells and real profit for Shopify">
@@ -22,7 +22,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="@yield('title', 'Growvia | Shopify CRO, Checkout & Upsell App')">
     <meta name="twitter:description" content="@yield('description', 'Bundles, progressive gifts, upsells, checkout blocks, automation, analytics and A/B testing for Shopify — in one app.')">
-    <meta name="twitter:image" content="{{ asset('images/og/growvia.png') }}">
+    <meta name="twitter:image" content="@yield('og_image', asset('images/og/growvia.png'))">
     @php
         // Breadcrumbs for Google from the URL: Home › section › this page (the title without the brand).
         $crumbPath = trim(request()->path(), '/');

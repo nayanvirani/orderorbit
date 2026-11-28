@@ -6,10 +6,25 @@
 @php($seoTitle = $post->seo_title ?: $post->title)
 @section('title', mb_strlen($seoTitle) > 50 ? $seoTitle : $seoTitle.' | Growvia')
 @section('description', $post->seo_description ?: $post->excerpt)
+@section('og_type', 'article')
+@if ($post->og_image)
+    @section('og_image', $post->og_image)
+@endif
+@if ($post->canonical_url)
+    @section('canonical', $post->canonical_url)
+@endif
+@if ($post->noindex)
+    @section('robots', 'noindex, follow')
+@endif
+@php($faqList = $post->faqList())
+@php($toc = $faqList ? array_merge($toc, [['questions', 'Questions']]) : $toc)
 
 @push('head')
     <link rel="stylesheet" href="{{ asset('css/docs.css') }}?v={{ filemtime(public_path('css/docs.css')) }}">
     @if ($preview)<meta name="robots" content="noindex, nofollow">@endif
+    @if ($faqList)
+    <script type="application/ld+json">{!! json_encode(['@context' => 'https://schema.org', '@type' => 'FAQPage', 'mainEntity' => array_map(fn ($f) => ['@type' => 'Question', 'name' => $f['question'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f['answer']]], $faqList)], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) !!}</script>
+    @endif
     <script type="application/ld+json">{!! json_encode(['@context' => 'https://schema.org', '@type' => 'BlogPosting', 'headline' => $post->title, 'description' => $post->seo_description ?: $post->excerpt, 'datePublished' => $post->published_at?->toIso8601String(), 'dateModified' => $post->updated_at?->toIso8601String(), 'author' => ['@type' => 'Organization', 'name' => 'Growvia'], 'mainEntityOfPage' => $post->exists ? $post->url() : null], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) !!}</script>
 @endpush
 
@@ -41,6 +56,14 @@
 
     <article class="docs-body legal-body">
         {{ $html }}
+
+        @if ($faqList)
+            <h2 id="questions">Questions</h2>
+            @foreach ($faqList as $f)
+                <h3>{{ $f['question'] }}</h3>
+                <p>{{ $f['answer'] }}</p>
+            @endforeach
+        @endif
 
         @if ($feature)
             <aside class="card" style="margin-top:40px">
