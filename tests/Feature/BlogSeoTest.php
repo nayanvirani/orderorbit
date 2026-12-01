@@ -17,21 +17,19 @@ class BlogSeoTest extends TestCase
         return User::forceCreate(['name' => 'Ava', 'email' => 'ava@orderorbit.space', 'password' => 'secret-password-123', 'is_admin' => true, 'admin_role' => 'super_admin']);
     }
 
-    public function test_the_ab_testing_guide_has_the_checkout_section_and_its_questions(): void
+    public function test_the_ab_testing_guide_has_the_checkout_section_from_seo_manager(): void
     {
         $post = BlogPost::where('slug', 'how-to-run-ab-test-shopify')->firstOrFail();
-        $this->assertSame(1, substr_count($post->body, '## How to test your Shopify checkout'));
-        $this->assertSame('shopify a/b test', $post->focus_keyword);
-        $this->assertStringContainsString('(/features/ab-testing)', $post->body);
-        $this->assertCount(3, $post->faqList());
+        $this->assertSame(1, substr_count($post->body, '## How Growvia Helps Store Owners Test Shopify Checkout'));
+        $this->assertStringNotContainsString('## How to test your Shopify checkout', $post->body);
+        $this->assertSame([], $post->faqList());
+        $this->assertStringEndsWith('which variation results in the highest sales for your store.', rtrim($post->body), 'Last in the article');
 
-        $page = $this->get('/blog/how-to-run-ab-test-shopify')->assertOk()
-            ->assertSee('How to test your Shopify checkout')->assertSee('Blocks inside checkout need Shopify Plus')
-            ->assertSee('Can I A/B test the Shopify checkout page itself?')->assertSee('"FAQPage"', false)
+        $this->get('/blog/how-to-run-ab-test-shopify')->assertOk()
+            ->assertSee('How Growvia Helps Store Owners Test Shopify Checkout')
+            ->assertSee('create two variations of your checkout page and run an A/B test')
             ->assertSee('<meta property="og:type" content="article">', false)
-            ->assertSee('href="#questions"', false);
-        // Nothing that Shopify doesn't allow is claimed.
-        $page->assertDontSee('variations of your checkout page');
+            ->assertDontSee('"FAQPage"', false);
     }
 
     public function test_each_article_has_its_own_search_settings_and_seo_check(): void
