@@ -6,6 +6,9 @@ use App\Models\Profit\ProfitOrder;
 use App\Models\Profit\ProfitSetting;
 use App\Models\Store;
 use App\Support\Features;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -136,24 +139,94 @@ class ProfitSync
     }
 
     /**
-     * A product or inventory webhook: re-read that one product now; profit and alerts recalculate
-     * on the next 5-minute run (batched, so a bulk edit doesn't recalculate hundreds of times).
+     * A product or inventory webhook: only noted here, so Shopify gets its answer at once (a bulk
+     * edit sends hundreds in a minute). The worker reads the products within a minute or so
+     * (readChanges); profit and alerts recalculate on the next 5-minute run.
      */
     public function productWebhook(Store $store, string $topic, array $payload): void
     {
-        if (! self::enabled($store) || ! $store->hasScope('read_inventory') || ! \App\Models\Profit\ProfitSetting::where('store_id', $store->id)->whereNotNull('backfilled_at')->exists()) {
+        if (! self::enabled($store) || ! $store->hasScope('read_inventory') || ! ProfitSetting::where('store_id', $store->id)->whereNotNull('backfilled_at')->exists()) {
+            return;
+        }
+        $product = str_starts_with($topic, 'products/');
+        $id = (int) ($product ? ($payload['id'] ?? 0) : ($payload['inventory_item_id'] ?? $payload['id'] ?? 0));
+        if (! $id) {
             return;
         }
         if ($topic === 'products/delete') {
-            \App\Models\Profit\ProductCost::where('store_id', $store->id)->where('product_id', (int) ($payload['id'] ?? 0))->update(['product_status' => 'DELETED']);
-        } else {
-            $product = str_starts_with($topic, 'products/') ? (int) ($payload['id'] ?? 0)
-                : $this->costs->productForInventoryItem($store, (int) ($payload['inventory_item_id'] ?? $payload['id'] ?? 0));
-            if (! $product || ! $this->costs->syncProduct($store, $product)) {
-                return;
+            \App\Models\Profit\ProductCost::where('store_id', $store->id)->where('product_id', $id)->update(['product_status' => 'DELETED']);
+            Cache::put("profit-dirty:{$store->id}", true, now()->addDay());
+
+            return;
+        }
+        DB::table('product_changes')->upsert([['store_id' => $store->id, 'kind' => $product ? 'product' : 'item', 'shopify_id' => $id,
+            'mark' => Str::random(20), 'attempts' => 0, 'created_at' => now()]], ['store_id', 'kind', 'shopify_id'], ['mark', 'attempts']);
+    }
+
+    /**
+     * Reads the products noted by webhooks, each once however many webhooks it had, until $deadline
+     * (microtime). After an error the store rests 5 minutes; a change that keeps failing is dropped
+     * after 5 tries (the 6-hour cost refresh reads everything anyway). Returns the products read.
+     */
+    public function readChanges(Store $store, float $deadline): int
+    {
+        $rows = fn () => DB::table('product_changes')->where('store_id', $store->id);
+        if (! $store->isInstalled() || ! self::enabled($store) || ! $store->hasScope('read_inventory')) {
+            $rows()->delete();
+
+            return 0;
+        }
+        if (Cache::has("product-changes-pause:{$store->id}")) {
+            return 0;
+        }
+        // A row is done only if no newer webhook changed its mark meanwhile.
+        $done = fn ($list) => collect($list)->each(fn ($r) => DB::table('product_changes')->where('id', $r->id)->where('mark', $r->mark)->delete());
+        $failed = function ($list, Throwable $e) use ($store) {
+            report($e);
+            $ids = collect($list)->pluck('id');
+            DB::table('product_changes')->whereIn('id', $ids)->increment('attempts');
+            DB::table('product_changes')->whereIn('id', $ids)->where('attempts', '>=', 5)->delete();
+            Cache::put("product-changes-pause:{$store->id}", true, now()->addMinutes(5));
+        };
+
+        // Which product each changed inventory item belongs to, 100 at a time.
+        $products = $rows()->where('kind', 'product')->orderBy('attempts')->orderBy('id')->limit(500)->get()->groupBy('shopify_id')->all();
+        foreach ($rows()->where('kind', 'item')->orderBy('attempts')->orderBy('id')->limit(500)->get()->chunk(100) as $items) {
+            try {
+                $owners = $this->costs->productsForInventoryItems($store, $items->pluck('shopify_id')->all());
+            } catch (Throwable $e) {
+                $failed($items, $e);
+
+                return 0;
+            }
+            foreach ($items as $item) {
+                if ($owner = $owners[(int) $item->shopify_id] ?? null) {
+                    $products[$owner] = collect($products[$owner] ?? [])->push($item);
+                } else {
+                    $done([$item]); // the item is gone
+                }
             }
         }
-        \Illuminate\Support\Facades\Cache::put("profit-dirty:{$store->id}", true, now()->addDay());
+
+        $read = 0;
+        foreach ($products as $product => $list) {
+            if (microtime(true) >= $deadline) {
+                break;
+            }
+            try {
+                $this->costs->syncProduct($store, (int) $product);
+            } catch (Throwable $e) {
+                $failed($list, $e);
+                break;
+            }
+            $done($list);
+            $read++;
+        }
+        if ($read) {
+            Cache::put("profit-dirty:{$store->id}", true, now()->addDay());
+        }
+
+        return $read;
     }
 
     /**

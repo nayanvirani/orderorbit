@@ -55,31 +55,47 @@ class CostSync
     }
 
     /**
-     * One product again (from a products/* or inventory webhook): its variants as Shopify has them
-     * now. Variants no longer on the product are marked deleted. Returns whether anything was read.
+     * One product again (it changed in Shopify): all its variants as Shopify has them now (a product
+     * can have up to 2,048). Variants no longer on it are marked deleted, only once every page was
+     * read. Returns whether anything was read.
      */
     public function syncProduct(Store $store, int $productId): bool
     {
-        $data = $this->api->graphql($store, 'query ($id: ID!) { product(id: $id) { variants(first: 100) { nodes { '.$this->fields($store).' } } } }', ['id' => 'gid://shopify/Product/'.$productId]);
-        $nodes = (array) ($data['product']['variants']['nodes'] ?? []);
+        $first = $store->hasScope('read_locations') ? 50 : 100;
+        $after = null;
         $seen = [];
-        foreach ($nodes as $v) {
-            if ($this->save($store, $v)) {
-                $seen[] = (int) Str::afterLast((string) $v['id'], '/');
+        for ($page = 0; $page < 50; $page++) {
+            $data = $this->api->graphql($store, "query (\$id: ID!, \$after: String) { product(id: \$id) { variants(first: {$first}, after: \$after) { pageInfo { hasNextPage endCursor }
+                nodes { ".$this->fields($store).' } } } }', ['id' => 'gid://shopify/Product/'.$productId, 'after' => $after]);
+            $variants = (array) ($data['product']['variants'] ?? []);
+            foreach ((array) ($variants['nodes'] ?? []) as $v) {
+                if ($this->save($store, $v)) {
+                    $seen[] = (int) Str::afterLast((string) $v['id'], '/');
+                }
             }
+            if (! ($variants['pageInfo']['hasNextPage'] ?? false)) {
+                ProductCost::where('store_id', $store->id)->where('product_id', $productId)->whereNotIn('variant_id', $seen ?: [0])->update(['product_status' => 'DELETED']);
+                break;
+            }
+            $after = $variants['pageInfo']['endCursor'];
         }
-        ProductCost::where('store_id', $store->id)->where('product_id', $productId)->whereNotIn('variant_id', $seen ?: [0])->update(['product_status' => 'DELETED']);
 
-        return $nodes !== [];
+        return $seen !== [];
     }
 
-    /** The product an inventory item belongs to (inventory webhooks only send the item id). */
-    public function productForInventoryItem(Store $store, int $itemId): ?int
+    /** inventory item id => product id, for up to 100 items in one call (inventory webhooks only send the item id). */
+    public function productsForInventoryItems(Store $store, array $itemIds): array
     {
-        $data = $this->api->graphql($store, 'query ($id: ID!) { inventoryItem(id: $id) { variant { product { id } } } }', ['id' => 'gid://shopify/InventoryItem/'.$itemId]);
-        $product = $data['inventoryItem']['variant']['product']['id'] ?? null;
+        $data = $this->api->graphql($store, 'query ($ids: [ID!]!) { nodes(ids: $ids) { ... on InventoryItem { id variant { product { id } } } } }',
+            ['ids' => array_map(fn ($id) => 'gid://shopify/InventoryItem/'.$id, array_values($itemIds))]);
+        $out = [];
+        foreach ((array) ($data['nodes'] ?? []) as $n) {
+            if (! empty($n['id']) && ! empty($n['variant']['product']['id'])) {
+                $out[(int) Str::afterLast($n['id'], '/')] = (int) Str::afterLast($n['variant']['product']['id'], '/');
+            }
+        }
 
-        return $product ? (int) Str::afterLast((string) $product, '/') : null;
+        return $out;
     }
 
     private function save(Store $store, array $v): bool

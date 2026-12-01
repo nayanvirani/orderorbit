@@ -31,6 +31,7 @@ Schedule::command('orderorbit:refresh-ratings')->dailyAt('04:30')->withoutOverla
 Schedule::command('orderorbit:profit-goals')->hourlyAt(50)->withoutOverlapping(55); // Profit goals (G6): once a month per store when behind
 Schedule::command('orderorbit:monthly-reports')->hourlyAt(40)->withoutOverlapping(55); // Monthly Business Report (G15): due on the 1st in each store's time zone, sent once
 Schedule::command('orderorbit:url-monitor')->everyFiveMinutes()->withoutOverlapping(10); // URL monitor (G10)
+Schedule::command('orderorbit:product-changes')->everyMinute()->withoutOverlapping(5); // products changed in Shopify (noted by webhooks)
 Schedule::command('orderorbit:profit-sync')->everyFiveMinutes()->withoutOverlapping(60); // Profit (phase 3)
 Schedule::command('orderorbit:lifecycle-emails')->hourly()->withoutOverlapping(30); // G24
 Schedule::command('orderorbit:announcement-emails')->everyFiveMinutes()->withoutOverlapping(10);
