@@ -185,3 +185,49 @@ export function boxStyle(style, design, as) {
     size: sized,
   };
 }
+
+/** Adds days to a date; with working days, Saturdays and Sundays don't count. */
+export function addDays(date, n, business) {
+  const d = new Date(date.getTime());
+  let left = n;
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (!business || (d.getUTCDay() % 6)) left -= 1;
+  }
+  return d;
+}
+
+const SHIPPED = ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'ATTEMPTED_DELIVERY', 'CARRIER_PICKED_UP', 'PICKED_UP', 'READY_FOR_PICKUP'];
+
+/**
+ * Order progress: the merchant's steps laid out from the order's date (each step's days after the
+ * one before), the current step for today, and how far along it is. A fulfilled, shipped or
+ * delivered order has every step done. Null for cancelled orders or without steps.
+ */
+export function progressPlan(config, order, now) {
+  if (!config || !order || order.cancelledAt || !(config.steps || []).length || !order.processedAt) return null;
+  const business = config.counting === 'business';
+  const start = new Date(order.processedAt);
+  if (isNaN(start.getTime())) return null;
+  const day = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate(), 12));
+  let cursor = day;
+  const steps = config.steps.map((s) => {
+    const from = addDays(cursor, 1, business);
+    const to = addDays(cursor, Math.max(1, Number(s.days) || 1), business);
+    cursor = to;
+    return { name: s.name, from, to };
+  });
+  const shipments = ((order.fulfillments && order.fulfillments.nodes) || []).map((f) => f.latestShipmentStatus);
+  const shipped = order.fulfillmentStatus === 'FULFILLED' || shipments.some((s) => SHIPPED.indexOf(s) !== -1);
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 12));
+  let active = steps.findIndex((s) => today <= s.to);
+  const late = !shipped && active === -1;
+  if (active === -1) active = steps.length - 1;
+  const last = steps[steps.length - 1];
+  const pct = shipped ? 100 : Math.min(late ? 96 : 100, Math.max(3, Math.round(((today - day) / (last.to - day)) * 100)));
+  const tracking = ((order.fulfillments && order.fulfillments.nodes) || []).map((f) => (f.trackingInformation || [])[0]).filter((t) => t && t.url)[0];
+  return {
+    start: day, shipBy: last.to, active, late, shipped, pct, tracking: tracking ? tracking.url : null,
+    steps: steps.map((s, i) => Object.assign(s, { state: shipped || i < active ? 'done' : i === active ? 'now' : 'next' })),
+  };
+}

@@ -38,6 +38,9 @@ Route::middleware('throttle:300,1')->group(function () {
     Route::post('/api/post-purchase/decline', [\App\Http\Controllers\PostPurchaseController::class, 'decline'])->name('post-purchase.decline');
     Route::options('/api/post-purchase/{any}', fn () => response('', 204)->header('Access-Control-Allow-Origin', '*')->header('Access-Control-Allow-Methods', 'POST')->header('Access-Control-Allow-Headers', 'Content-Type'))->where('any', 'offer|sign|decline');
 });
+// Order files: the customer account block asks for the signed-in customer's files (Shopify session token).
+Route::post('/api/order-files', [\App\Http\Controllers\OrderFilesPublicController::class, 'account'])->middleware('throttle:120,1')->name('order-files.account');
+Route::options('/api/order-files', [\App\Http\Controllers\OrderFilesPublicController::class, 'preflight']);
 Route::get('/api/sales-pop', [\App\Http\Controllers\SalesPopController::class, 'feed'])->middleware('throttle:600,1')->name('sales-pop.feed');
 // Product documents (G42): private download links from emails and the certificate check its QR code opens.
 Route::get('/documents/{token}', [\App\Http\Controllers\DocumentController::class, 'download'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:60,1')->name('documents.download');
@@ -47,6 +50,18 @@ Route::get('/emails/off/{store}', [\App\Http\Controllers\LifecycleController::cl
 Route::get('/goodbye/{store}', [\App\Http\Controllers\GoodbyeController::class, 'show'])->whereNumber('store')->middleware('throttle:30,1')->name('goodbye');
 Route::post('/goodbye/{store}', [\App\Http\Controllers\GoodbyeController::class, 'store'])->whereNumber('store')->middleware('throttle:10,1')->name('goodbye.store');
 Route::get('/verify/{code}', [\App\Http\Controllers\DocumentController::class, 'verify'])->where('code', '[a-z0-9]{1,24}')->middleware('throttle:60,1')->name('documents.verify');
+});
+
+// Order files: 5-minute download links, and "Find your documents" for guests (order email, order number, then a code).
+Route::get('/order-files/{file}', [\App\Http\Controllers\OrderFilesPublicController::class, 'download'])->whereNumber('file')->middleware('throttle:60,1')->name('order-files.download');
+Route::prefix('order-documents/{shop}')->name('order-documents.')->where(['shop' => '[a-z0-9-]+'])->controller(\App\Http\Controllers\OrderFilesPublicController::class)->group(function () {
+    Route::get('/', 'form')->middleware('throttle:60,1')->name('form');
+    Route::post('/', 'lookup')->middleware('throttle:10,1')->name('lookup');
+    Route::get('/code', 'code')->middleware('throttle:60,1')->name('code');
+    Route::post('/code', 'verify')->middleware('throttle:10,1')->name('verify');
+    Route::post('/code/resend', 'resend')->middleware('throttle:5,1')->name('resend');
+    Route::get('/documents', 'show')->middleware('throttle:60,1')->name('show');
+    Route::post('/done', 'done')->middleware('throttle:30,1')->name('done');
 });
 
 // Owner access to the public website while it's "coming soon".
@@ -337,6 +352,20 @@ Route::prefix('app')->middleware(['shopify.auth', 'spa', \App\Http\Middleware\St
                 Route::post('/ads/import', 'importAds')->name('ads.import');
                 Route::post('/ads/{ad}', 'saveAd')->whereNumber('ad')->name('ads.update');
                 Route::post('/ads/{ad}/delete', 'deleteAd')->whereNumber('ad')->name('ads.delete');
+            });
+        });
+        // Automation › Order progress and Order files.
+        Route::prefix('automation')->name('automation.')->controller(\App\Http\Controllers\App\OrderPageController::class)->group(function () {
+            Route::get('/order-progress', 'progress')->middleware('store.can:view_dashboard')->name('progress');
+            Route::post('/order-progress', 'saveProgress')->middleware('store.can:manage_settings')->name('progress.save');
+            Route::middleware('store.can:manage_order_files')->group(function () {
+                Route::get('/order-files', 'files')->name('files');
+                Route::get('/order-files/order', 'order')->name('files.order');
+                Route::post('/order-files/types', 'saveTypes')->name('files.types');
+                Route::post('/order-files/settings', 'saveFilesSettings')->name('files.settings');
+                Route::post('/order-files/orders/{order}/files', 'upload')->whereNumber('order')->name('files.upload');
+                Route::post('/order-files/orders/{order}/files/{file}/delete', 'remove')->whereNumber('order')->whereNumber('file')->name('files.remove');
+                Route::post('/order-files/orders/{order}/notify', 'notify')->whereNumber('order')->name('files.notify');
             });
         });
         // Automation › Product documents (G42).

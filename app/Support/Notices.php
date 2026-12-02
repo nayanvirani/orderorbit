@@ -10,6 +10,14 @@ class Notices
 {
     public const MESSAGES = [
         'document_saved' => ['Document saved.', false],
+        'order_page_saved' => ['Saved. Customers see it on their order page now.', false],
+        'order_page_saved_later' => ['Saved. Shopify couldn\'t be reached, so customers see it after the next publish. Try saving again in a minute.', true],
+        'order_files_types_saved' => ['File types saved.', false],
+        'order_file_added' => ['File added. Email the customer when you\'ve added everything.', false],
+        'order_file_removed' => ['File removed. Its download links stopped working.', false],
+        'order_files_emailed' => ['Customer emailed.', false],
+        'order_files_saved' => ['Saved without an email.', false],
+        'order_files_email_failed' => ['The email couldn\'t be sent. The files are saved; try again in a minute.', true],
         'document_deleted' => ['Document deleted.', false],
         'document_test_sent' => ['Test email sent to you with the sample document.', false],
         'document_test_failed' => ['The test email couldn\'t be sent. Check the email provider in Internal Admin.', true],

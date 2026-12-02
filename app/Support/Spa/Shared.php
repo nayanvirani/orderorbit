@@ -65,6 +65,8 @@ class Shared
                 ['Inbox', 'inbox', 'app.automation.inbox', [], $is('app.automation.inbox')],
                 ['Emails', 'mail', 'app.automation.emails', [], $is('app.automation.emails')],
                 ['Product documents', 'draft', 'app.automation.documents', [], $is('app.automation.documents'), null, 'product_documents'],
+                ['Order progress', 'route', 'app.automation.progress', [], $is('app.automation.progress'), null, 'order_progress'],
+                ['Order files', 'draft', 'app.automation.files', [], $is('app.automation.files', 'app.automation.files.*'), 'manage_order_files', 'order_files'],
             ]],
             'experiments' => ['A/B tests', [
                 ['Active tests', 'play', 'app.experiments.index', ['tab' => 'active'], fn () => $request->routeIs('app.experiments.index') && in_array($tab, [null, 'active'], true) || $request->routeIs('app.experiments.show')],

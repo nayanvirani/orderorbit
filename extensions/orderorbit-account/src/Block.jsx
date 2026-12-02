@@ -6,8 +6,8 @@
 import '@shopify/ui-extensions/preact';
 import { createContext, render } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
-import { applyTest, boxStyle, cartLink, choose, pickVersion, fill, link, pageFor, purchasedProducts, reviewLink, rewardTier, shipmentStep, totalSpent, activeOrders } from './logic.js';
-import { loadCustomer, loadDocuments, loadOrder, loadPayload, loadProducts, track } from './data.js';
+import { applyTest, boxStyle, cartLink, choose, pickVersion, fill, link, pageFor, progressPlan, purchasedProducts, reviewLink, rewardTier, shipmentStep, totalSpent, activeOrders } from './logic.js';
+import { loadCustomer, loadDocuments, loadOrder, loadOrderFiles, loadPayload, loadProducts, track } from './data.js';
 
 export default async () => {
   render(<Extension />, document.body);
@@ -21,6 +21,14 @@ function money(amount, currency) {
   }
 }
 
+function day(value) {
+  try {
+    return shopify.i18n.formatDate(new Date(value), { month: 'short', day: 'numeric' });
+  } catch (e) {
+    return String(value).slice(5, 10);
+  }
+}
+
 function date(value) {
   try {
     return shopify.i18n.formatDate(new Date(value), { month: 'short', day: 'numeric', year: 'numeric' });
@@ -31,7 +39,139 @@ function date(value) {
 
 const t = (key, vars) => shopify.i18n.translate(key, vars);
 
+// Order progress and Order files: one setup per store (not a published block), on the order page.
+const ORDER_PAGE_BLOCKS = ['order-progress', 'order-files'];
+
 function Extension() {
+  const kind = String((shopify.settings && shopify.settings.value && shopify.settings.value.block) || '').trim();
+  return ORDER_PAGE_BLOCKS.indexOf(kind) !== -1 ? <OrderPageBlock kind={kind} /> : <Blocks />;
+}
+
+function OrderPageBlock({ kind }) {
+  const page = pageFor(shopify.extension.target);
+  const [state, setState] = useState(null);
+
+  useEffect(() => {
+    if (page !== 'order') return undefined;
+    let alive = true;
+    let timer = null;
+    (async () => {
+      const payload = await loadPayload();
+      const config = payload && (kind === 'order-progress' ? payload.order_progress : payload.order_files);
+      const current = shopify.order && shopify.order.value && shopify.order.value.id;
+      if (!config || !current) return;
+      let order = null;
+      try {
+        order = await loadOrder(current);
+      } catch (e) {
+        return;
+      }
+      if (!order) return;
+      if (kind === 'order-progress') {
+        if (alive) setState({ config, order });
+        return;
+      }
+      // Download links last a few minutes: ask again every 4 minutes while the page is open.
+      const refresh = async () => {
+        const items = await loadOrderFiles(config.api, order);
+        if (alive && items) setState({ config, order, items });
+        if (alive) timer = setTimeout(refresh, 240000);
+      };
+      await refresh();
+    })();
+    return () => { alive = false; if (timer) clearTimeout(timer); };
+  }, []);
+
+  if (!state) return null;
+  return kind === 'order-progress' ? <OrderProgress config={state.config} order={state.order} /> : <OrderFiles config={state.config} items={state.items || []} />;
+}
+
+/** Order progress: the merchant's steps from the order's date to shipping, with today's step. */
+function OrderProgress({ config, order }) {
+  const plan = progressPlan(config, order, new Date());
+  if (!plan) return null;
+  const L = config.labels || {};
+  const on = (k) => !L[k] || L[k].show !== false;
+  const tx = (k, vars) => fill((L[k] && L[k].text) || '', vars || {});
+  const current = plan.steps[plan.active];
+  const next = plan.active < plan.steps.length - 1 ? plan.steps[plan.active + 1].name : tx('last_next');
+  const meta = [on('ordered') ? tx('ordered', { date: date(plan.start) }) : '', !plan.shipped && on('ship_by') ? tx('ship_by', { date: date(plan.shipBy) }) : ''].filter(Boolean).join(' · ');
+  const heading = plan.shipped ? (on('done') ? tx('done') : '') : (on('current') ? tx('current', { step: current.name }) : '');
+  let message = null;
+  if (plan.shipped) {
+    message = on('done_message') || (on('track') && plan.tracking)
+      ? <s-stack direction="inline" gap="small-200">{on('done_message') ? <s-text>{tx('done_message')}</s-text> : null}{on('track') && plan.tracking ? <s-link href={plan.tracking} target="_blank">{tx('track')}</s-link> : null}</s-stack>
+      : null;
+  } else if (plan.late) {
+    message = on('late') ? <s-text>{tx('late')}</s-text> : null;
+  } else if (on('message')) {
+    message = <s-text>{tx('message', { step: current.name, n: plan.active + 1, total: plan.steps.length, next })}</s-text>;
+  }
+  const range = (s) => (day(s.from) === day(s.to) ? day(s.to) : `${day(s.from)} – ${day(s.to)}`);
+  return (
+    <s-section heading={on('title') ? tx('title') : undefined}>
+      <s-stack gap="base">
+        {meta ? <s-text color="subdued">{meta}</s-text> : null}
+        {heading || on('percent') ? (
+          <s-stack direction="inline" justifyContent="space-between">
+            <s-text type="strong">{heading}</s-text>
+            {on('percent') ? <s-text>{plan.pct}%</s-text> : null}
+          </s-stack>
+        ) : null}
+        {on('bar') ? <s-progress value={plan.pct} max={100} accessibilityLabel={`${plan.pct}%`} /> : null}
+        <s-stack gap="small-300">
+          {plan.steps.map((s) => (
+            <s-stack direction="inline" gap="small-200" alignItems="center">
+              <s-icon type={s.state === 'done' ? 'check-circle-filled' : s.state === 'now' ? 'clock' : 'circle'} tone={s.state === 'next' ? 'neutral' : undefined} />
+              <s-stack gap="none">
+                <s-text type={s.state === 'now' ? 'strong' : undefined} color={s.state === 'next' ? 'subdued' : undefined}>{s.name}</s-text>
+                {on('dates') ? <s-text color="subdued">{range(s)}</s-text> : null}
+              </s-stack>
+            </s-stack>
+          ))}
+        </s-stack>
+        {message ? <s-box background="subdued" borderRadius="base" padding="base">{message}</s-box> : null}
+      </s-stack>
+    </s-section>
+  );
+}
+
+/** Order files: this order's documents, item by item (only ever this customer's). */
+function OrderFiles({ config, items }) {
+  const text = config.text || {};
+  const shown = items.filter((i) => i.files.length || config.show_empty);
+  if (!items.some((i) => i.files.length)) return null;
+  return (
+    <s-section heading={text.title}>
+      <s-stack gap="base">
+        {text.intro ? <s-text color="subdued">{text.intro}</s-text> : null}
+        <Divided items={shown.map((item) => (
+          <s-stack direction="inline" gap="base" alignItems="start">
+            {item.image ? <s-product-thumbnail src={item.image} alt="" /> : null}
+            <s-stack gap="small-200">
+              <s-stack gap="none">
+                <s-text type="strong">{item.title}</s-text>
+                {item.variant ? <s-text color="subdued">{item.variant}</s-text> : null}
+              </s-stack>
+              {item.files.length ? item.files.map((f) => (
+                <s-stack direction="inline" gap="base" alignItems="center">
+                  <s-icon type="note" />
+                  <s-stack gap="none">
+                    <s-text>{f.name}</s-text>
+                    <s-text color="subdued">{config.show_size ? `${f.type} · ${f.size}` : f.type}</s-text>
+                  </s-stack>
+                  <s-button variant="secondary" href={f.url} target="_blank">{text.button}</s-button>
+                </s-stack>
+              )) : <s-text color="subdued">{text.empty}</s-text>}
+            </s-stack>
+          </s-stack>
+        ))} />
+      </s-stack>
+    </s-section>
+  );
+}
+
+function Blocks() {
   const page = pageFor(shopify.extension.target);
   const [state, setState] = useState(null);
 

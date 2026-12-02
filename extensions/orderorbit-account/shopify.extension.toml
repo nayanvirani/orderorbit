@@ -37,6 +37,9 @@ target = "customer-account.order.action.render"
 [extensions.capabilities]
 # Storefront API (product links and images for My products and My reviews).
 api_access = true
+# Order files: the block asks Growvia's server for the signed-in customer's files, with Shopify's
+# session token (the server checks the order is theirs, their email and the order number).
+network_access = true
 
 [extensions.settings]
   [[extensions.settings.fields]]
@@ -46,7 +49,7 @@ api_access = true
   description = "Which Growvia account block to show here."
     [[extensions.settings.fields.validations]]
     name = "choices"
-    value = "[\"account-orders\", \"account-tracking\", \"account-reorder\", \"account-rewards\", \"account-reviews\", \"account-products\", \"account-support\", \"account-downloads\"]"
+    value = "[\"account-orders\", \"account-tracking\", \"account-reorder\", \"account-rewards\", \"account-reviews\", \"account-products\", \"account-support\", \"account-downloads\", \"order-progress\", \"order-files\"]"
 
   [[extensions.settings.fields]]
   key = "experience_id"

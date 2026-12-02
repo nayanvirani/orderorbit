@@ -104,7 +104,7 @@ class StorefrontPublisher
             'experiences' => collect($this->live($store))->filter(fn (array $e) => Registry::type($e['type'])['surface'] === 'account')
                 ->map(fn (array $e) => array_diff_key($e, array_flip(['targeting', 'behavior'])) + ['targeting' => array_intersect_key($e['targeting'] ?? [], ['countries' => 1])])
                 ->values()->all(),
-        ];
+        ] + (\App\Support\Features::killed('customer_accounts') ? [] : \App\Services\OrderPage\OrderPage::accountPayload($store));
     }
 
     /** Whether an emergency-off switch hides this type of experience right now. */

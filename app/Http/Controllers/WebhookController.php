@@ -72,6 +72,15 @@ class WebhookController extends Controller
         } catch (\Throwable $e) {
             report($e);
         }
+        // Order files: the order's customer and email stay current, so the right person sees them.
+        if (! $created && ! empty($payload['id'])) {
+            $record = \App\Models\OrderFiles\OrderFileOrder::where('store_id', $store->id)->where('order_id', (string) $payload['id'])->first();
+            if ($record) {
+                $email = $payload['email'] ?? $payload['contact_email'] ?? null;
+                $record->update(['customer_id' => isset($payload['customer']['id']) ? (string) $payload['customer']['id'] : $record->customer_id,
+                    'email' => $email ? mb_strtolower(trim($email)) : $record->email, 'email_hash' => $email ? \App\Models\OrderFiles\OrderFileOrder::emailHash($email) : $record->email_hash]);
+            }
+        }
         if ($created) {
             $orders->fromWebhook($store, $payload);
             // Subscription renewals never reach checkout, so the pixel can't count them.
@@ -110,6 +119,9 @@ class WebhookController extends Controller
         if ($store && $id !== '') {
             app(\App\Automation\Triggers::class)->forget($store, $id, (array) ($payload['orders_to_redact'] ?? []));
             \App\Services\Analytics\Journeys::forget($store, $id);
+            // Order files: the files of the redacted orders, and anything else held for this customer.
+            $orderIds = array_merge((array) ($payload['orders_to_redact'] ?? []), \App\Models\OrderFiles\OrderFileOrder::where('store_id', $store->id)->where('customer_id', $id)->pluck('order_id')->all());
+            app(\App\Services\OrderPage\OrderFiles::class)->forget($store, $orderIds);
             // Profit keeps no names or contact details; the customer id is removed from their orders.
             \App\Models\Profit\ProfitOrder::where('store_id', $store->id)->where('customer_id', (int) $id)->update(['customer_id' => null]);
         }

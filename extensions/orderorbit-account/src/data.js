@@ -98,3 +98,25 @@ export function track(exp, event, extra) {
     /* analytics not available here */
   }
 }
+
+/**
+ * Order files: the signed-in customer's files for this order, from Growvia's server. Shopify's
+ * session token says who the customer is; the server checks the order is theirs, the email and the
+ * order number. Download links work for a few minutes, so the list is asked for again before then.
+ */
+export async function loadOrderFiles(api, order) {
+  if (!api || !/^https:\/\//.test(api) || !order) return null;
+  try {
+    const token = await shopify.sessionToken.get();
+    const response = await fetch(api, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ order_id: order.id, order_name: order.name }),
+    });
+    if (!response.ok) return null;
+    const json = await response.json();
+    return Array.isArray(json.items) ? json.items : [];
+  } catch (e) {
+    return null;
+  }
+}
