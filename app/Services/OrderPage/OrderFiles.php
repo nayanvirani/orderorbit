@@ -223,12 +223,18 @@ class OrderFiles
             return null;
         }
         $order = OrderFileOrder::where('store_id', $store->id)->where('order_id', $orderId)->first();
-        if (! $order || (string) $order->customer_id !== $customerId || $order->name_key !== OrderFileOrder::nameKey($orderName)) {
+        $why = ! $order ? 'no files added to this order yet' : ((string) $order->customer_id !== $customerId ? 'order belongs to another customer (or none)' : ($order->name_key !== OrderFileOrder::nameKey($orderName) ? 'order number does not match' : null));
+        if (! $why) {
+            $email = $this->customerEmail($store, $customerId);
+            $why = $email === null ? 'customer email not readable from Shopify' : (! hash_equals((string) $order->email_hash, (string) OrderFileOrder::emailHash($email)) ? 'customer email differs from the order email' : null);
+        }
+        if ($why) {
+            file_put_contents('php://stderr', "order files: account block shows nothing for order {$orderId} ({$why})\n");
+
             return null;
         }
-        $email = $this->customerEmail($store, $customerId);
 
-        return $email !== null && hash_equals((string) $order->email_hash, (string) OrderFileOrder::emailHash($email)) ? $order : null;
+        return $order;
     }
 
     /** The customer's email in Shopify (cached 10 minutes). */
