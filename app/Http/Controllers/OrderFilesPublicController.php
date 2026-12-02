@@ -229,7 +229,11 @@ class OrderFilesPublicController extends Controller
     private function guestStore(string $shop): Store
     {
         $store = preg_match('/^[a-z0-9][a-z0-9-]{0,60}$/', $shop) ? Store::where('shop_domain', $shop.'.myshopify.com')->first() : null;
-        abort_unless($store?->isInstalled() && Features::enabled('order_files', $store) && OrderPage::files($store)['guest'], 404);
+        $why = ! $store ? 'no store '.$shop : (! $store->isInstalled() ? 'not installed' : (! Features::enabled('order_files', $store) ? 'feature off' : (! OrderPage::files($store)['guest'] ? 'guest page off in settings' : null)));
+        if ($why) {
+            file_put_contents('php://stderr', "order files: guest page 404 ({$why})\n");
+            abort(404);
+        }
 
         return $store;
     }
