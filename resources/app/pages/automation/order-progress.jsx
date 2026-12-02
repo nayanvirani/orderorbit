@@ -12,7 +12,7 @@ const CSS = `
 @media(max-width:1100px){.op-side{position:static}}
 .op-stack{display:grid;gap:16px}
 .op-hint{color:#616161;font-size:13px;margin:0}
-.op-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.op-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media(max-width:700px){.op-fields{grid-template-columns:1fr}}
 .op-field{display:grid;gap:4px;font-size:13px;font-weight:600;align-content:start}
 .op-field small{font-weight:400;color:#616161}
@@ -42,11 +42,26 @@ textarea.op-in{resize:vertical;min-height:54px;line-height:1.4}
 .op-ca{background:#fff;border:1px solid #e5e5e5;border-radius:12px;padding:18px}
 .op-ca h3{font-size:16px;margin:0 0 2px}.op-sub{color:#707070;font-size:13px;margin:0 0 12px}
 .op-bar{height:8px;border-radius:4px;background:#ececec;overflow:hidden;margin:6px 0 10px}.op-bar i{display:block;height:100%;background:#303030;border-radius:4px}
-.op-step{display:flex;gap:10px;align-items:flex-start;padding:7px 0}
-.op-dot{width:22px;height:22px;border-radius:50%;border:2px solid #d0d0d0;display:grid;place-items:center;font-size:12px;font-weight:700;color:#9a9a9a;flex:none;background:#fff}
-.op-step.done .op-dot{background:#303030;border-color:#303030;color:#fff}.op-step.now .op-dot{border-color:#303030;color:#303030;box-shadow:0 0 0 4px #ececec}
-.op-step.now b{font-weight:700}.op-step span{display:block;color:#707070;font-size:12.5px}
-.op-msg{background:#f6f6f6;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:13.5px}
+.op-bar i{background:var(--acc)}
+.op-track{display:flex;margin:14px 0 4px}
+.op-track .st{flex:1;min-width:0;text-align:center;position:relative;font-size:12px}
+.op-track .st:before{content:"";position:absolute;top:13px;left:-50%;right:50%;height:3px;background:#e3e3e3}
+.op-track .st:first-child:before{display:none}
+.op-track .st.done:before,.op-track .st.now:before{background:var(--acc)}
+.op-track .dot{width:28px;height:28px;border-radius:50%;margin:0 auto 6px;display:grid;place-items:center;font-weight:700;font-size:12px;position:relative;z-index:1;background:#fff;border:2px solid #d6d6d6;color:#9a9a9a;box-sizing:border-box}
+.op-track .st.done .dot{background:var(--acc);border-color:var(--acc);color:#fff}
+.op-track .st.now .dot{border-color:var(--acc);color:var(--acc);box-shadow:0 0 0 5px color-mix(in srgb,var(--acc) 15%,#fff)}
+.op-track b{display:block;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
+.op-track .st.now b{color:var(--acc)}.op-track span{display:block;color:#707070;font-size:11.5px}
+.op-col{display:grid;gap:0;margin:12px 0 4px}
+.op-col .st{display:flex;gap:10px;align-items:flex-start;position:relative;padding-bottom:14px}
+.op-col .st:not(:last-child):after{content:"";position:absolute;left:13px;top:28px;bottom:0;width:3px;background:#e3e3e3}
+.op-col .st.done:not(:last-child):after{background:var(--acc)}
+.op-col .dot{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;background:#fff;border:2px solid #d6d6d6;color:#9a9a9a;box-sizing:border-box;flex:none;position:relative;z-index:1}
+.op-col .st.done .dot{background:var(--acc);border-color:var(--acc);color:#fff}.op-col .st.now .dot{border-color:var(--acc);color:var(--acc);box-shadow:0 0 0 5px color-mix(in srgb,var(--acc) 15%,#fff)}
+.op-col b{font-size:13px}.op-col .st.now b{color:var(--acc)}.op-col span{display:block;color:#707070;font-size:12px}
+.op-msg{display:flex;gap:8px;background:color-mix(in srgb,var(--acc) 7%,#fff);border-radius:10px;padding:10px 12px;margin-top:12px;font-size:13.5px}
+.op-color{display:flex;gap:8px;align-items:center}.op-color input[type=color]{width:42px;height:34px;border:1px solid #8a8a8a;border-radius:8px;padding:2px;background:#fff}
 .op-status{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .op-status label{display:flex;gap:10px;align-items:center;font-weight:600}
 `;
@@ -74,7 +89,7 @@ function stepDays(s) {
 }
 
 /** The tracker as the customer sees it (same rules as the customer account block). */
-export function Preview({ s, placed, today, status }) {
+export function Preview({ s, placed, today, status, phone }) {
   const business = s.counting === 'business';
   const days = stepDays(s);
   const start = new Date(`${placed}T12:00`);
@@ -104,22 +119,22 @@ export function Preview({ s, placed, today, status }) {
   else if (late) message = on('late') ? t('late') : null;
   else message = on('message') ? t('message', { step: plan[active].name, n: active + 1, total: plan.length, next }) : null;
 
+  const steps = plan.map((p, i) => ({ ...p, cls: shipped || i < active ? 'done' : i === active ? 'now' : 'next' }));
   return (
-    <div className="op-ca">
+    <div className="op-ca" style={{ '--acc': s.color || '#5b45f0', maxWidth: phone ? 340 : undefined, margin: phone ? '0 auto' : undefined }}>
       {on('title') && <h3>{t('title')}</h3>}
       {meta && <p className="op-sub">{meta}</p>}
       {(heading || on('percent')) && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><b>{heading}</b><span>{on('percent') ? `${pct}%` : ''}</span></div>}
       {on('bar') && <div className="op-bar"><i style={{ width: `${pct}%` }} /></div>}
-      {plan.map((p, i) => {
-        const cls = shipped || i < active ? 'done' : i === active ? 'now' : '';
-        return (
-          <div key={i} className={`op-step ${cls}`}>
-            <div className="op-dot">{cls === 'done' ? '✓' : i + 1}</div>
-            <div><b>{p.name}</b>{on('dates') && <span>{fmt(p.from)} – {fmt(p.to)}</span>}</div>
+      <div className={phone ? 'op-col' : 'op-track'}>
+        {steps.map((p, i) => (
+          <div key={i} className={`st ${p.cls}`}>
+            <div className="dot">{p.cls === 'done' ? '✓' : i + 1}</div>
+            <div style={{ minWidth: 0 }}><b>{p.name}</b>{on('dates') && <span>{fmt(p.from)} – {fmt(p.to)}</span>}</div>
           </div>
-        );
-      })}
-      {message && <div className="op-msg">{message}</div>}
+        ))}
+      </div>
+      {message && <div className="op-msg"><span>{shipped ? '📦' : late ? '⏳' : '✨'}</span><div>{message}</div></div>}
     </div>
   );
 }
@@ -132,6 +147,7 @@ export default function OrderProgress({ settings, labelNames }) {
   const [placed, setPlaced] = useState(() => iso(new Date(Date.now() - 6 * 864e5)));
   const [today, setToday] = useState(() => iso(new Date()));
   const [status, setStatus] = useState('open');
+  const [phone, setPhone] = useState(false);
   const set = (k, v) => setS((x) => ({ ...x, [k]: v }));
   const setStep = (i, k, v) => setS((x) => ({ ...x, steps: x.steps.map((st, j) => (j === i ? { ...st, [k]: v } : st)) }));
   const setLabel = (k, part, v) => setS((x) => ({ ...x, labels: { ...x.labels, [k]: { ...x.labels[k], [part]: v } } }));
@@ -177,6 +193,11 @@ export default function OrderProgress({ settings, labelNames }) {
                     <select className="op-in" value={s.counting} disabled={readOnly} onChange={(e) => set('counting', e.target.value)}>
                       <option value="calendar">Every day</option><option value="business">Working days (Mon–Fri)</option>
                     </select>
+                  </label>
+                  <label className="op-field">Colour
+                    <span className="op-color"><input type="color" value={s.color || '#5b45f0'} disabled={readOnly} onChange={(e) => set('color', e.target.value)} aria-label="Colour" />
+                      <input className="op-in" type="text" maxLength={7} value={s.color || '#5b45f0'} disabled={readOnly} onChange={(e) => set('color', e.target.value)} style={{ maxWidth: 110 }} /></span>
+                    {err('color')}
                   </label>
                   <div className="op-field">Split the days
                     <span className="op-seg" role="group" aria-label="Split the days">
@@ -245,8 +266,12 @@ export default function OrderProgress({ settings, labelNames }) {
                     </select>
                   </label>
                 </div>
-                <Preview s={{ ...s, total_days: total }} placed={placed} today={today} status={status} />
-                <p className="op-hint">Customers see it in Shopify's own style and colours.</p>
+                <span className="op-seg" role="group" aria-label="Screen">
+                  <button type="button" aria-pressed={!phone} onClick={() => setPhone(false)}>Desktop</button>
+                  <button type="button" aria-pressed={phone} onClick={() => setPhone(true)}>Phone</button>
+                </span>
+                <Preview s={{ ...s, total_days: total }} placed={placed} today={today} status={status} phone={phone} />
+                <p className="op-hint">Customers see the bar and steps like this, in your colour, with your store's fonts for the texts. On narrow screens the steps stack.</p>
               </div>
             </s-section>
           </div>

@@ -47,6 +47,7 @@ class OrderPage
 
         return [
             'active' => (bool) ($saved['active'] ?? false),
+            'color' => preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($saved['color'] ?? '')) ? $saved['color'] : '#5b45f0',
             'total_days' => (int) ($saved['total_days'] ?? 12),
             'counting' => in_array($saved['counting'] ?? '', ['calendar', 'business'], true) ? $saved['counting'] : 'calendar',
             'split' => in_array($saved['split'] ?? '', ['auto', 'custom'], true) ? $saved['split'] : 'auto',
@@ -97,6 +98,8 @@ class OrderPage
             if ($p['active'] && $p['steps']) {
                 $days = self::stepDays($p);
                 $out['order_progress'] = [
+                    // The bar and steps as a picture in the store's colour (customer accounts can't draw them).
+                    'image' => route('order-progress.image', ['shop' => OrderFiles::handle($store)]).'?v='.substr(md5(json_encode($p)), 0, 10),
                     'counting' => $p['counting'],
                     'steps' => array_map(fn ($s, $d) => ['name' => (string) $s['name'], 'days' => $d], $p['steps'], $days),
                     'labels' => $p['labels'],

@@ -40,6 +40,7 @@ Route::middleware('throttle:300,1')->group(function () {
 });
 // Order files: the customer account block asks for the signed-in customer's files (Shopify session token).
 Route::post('/api/order-files', [\App\Http\Controllers\OrderFilesPublicController::class, 'account'])->middleware('throttle:120,1')->name('order-files.account');
+Route::get('/api/order-progress/{shop}.png', [\App\Http\Controllers\OrderFilesPublicController::class, 'progressImage'])->where('shop', '[a-z0-9-]+')->middleware('throttle:300,1')->name('order-progress.image');
 Route::options('/api/order-files', [\App\Http\Controllers\OrderFilesPublicController::class, 'preflight']);
 Route::get('/api/sales-pop', [\App\Http\Controllers\SalesPopController::class, 'feed'])->middleware('throttle:600,1')->name('sales-pop.feed');
 // Product documents (G42): private download links from emails and the certificate check its QR code opens.

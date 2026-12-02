@@ -112,6 +112,19 @@ class OrderProgressAndFilesTest extends TestCase
         $this->assertSame('Shipped', $payload['order_progress']['labels']['done']['text'], 'Untouched texts keep their default');
         Http::assertSent(fn (Request $r) => str_contains((string) json_encode($r['variables'] ?? []), 'order_progress'));
 
+        // The bar and steps as a picture, in the store's colour, from the store's own steps.
+        $this->assertStringContainsString('/api/order-progress/'.str_replace('.myshopify.com', '', $this->shop).'.png?v=', $payload['order_progress']['image']);
+        $png = $this->get($payload['order_progress']['image'].'&placed='.now()->subDays(6)->format('Y-m-d').'&today='.now()->format('Y-m-d').'&shipped=0&layout=row')
+            ->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertStringStartsWith("\x89PNG", $png->getContent());
+        $this->assertSame(1040, getimagesizefromstring($png->getContent())[0]);
+        $this->get($payload['order_progress']['image'].'&placed='.now()->format('Y-m-d').'&today='.now()->format('Y-m-d').'&layout=column')->assertOk();
+        $plan = \App\Services\OrderPage\ProgressImage::plan(OrderPage::progress($store->fresh()), '2026-12-02', '2026-12-09', false);
+        $this->assertSame(['done', 'now', 'next', 'next'], array_column($plan['steps'], 'state'));
+        $this->assertSame('2026-12-21', $plan['ship_by']->format('Y-m-d'), '13 working days from 2 December');
+        $this->assertSame(['done', 'done', 'done', 'done'], array_column(\App\Services\OrderPage\ProgressImage::plan(OrderPage::progress($store->fresh()), '2026-12-02', '2026-12-03', true)['steps'], 'state'));
+        $this->get('/api/order-progress/no-such-store.png?placed=2026-12-02&today='.now()->format('Y-m-d'))->assertNotFound();
+
         // One step per day at least; staff can't change it; without the flag there's no page and nothing published.
         $this->send('/app/automation/order-progress', ['active' => true, 'total_days' => 2, 'counting' => 'calendar', 'split' => 'auto', 'steps' => [['name' => 'A'], ['name' => 'B'], ['name' => 'C']]], $owner)
             ->assertStatus(422)->assertJsonPath('errors.total_days.0', 'Use at least one day for each step.');

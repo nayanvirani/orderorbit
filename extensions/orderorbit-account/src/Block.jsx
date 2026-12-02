@@ -86,6 +86,19 @@ function OrderPageBlock({ kind }) {
   return kind === 'order-progress' ? <OrderProgress config={state.config} order={state.order} /> : <OrderFiles config={state.config} items={state.items || []} />;
 }
 
+const ymd = (d) => d.toISOString().slice(0, 10);
+
+/** The picture of the bar and steps for this order's dates. */
+function progressImage(base, order, plan, layout) {
+  const today = new Date();
+  return `${base}&placed=${ymd(plan.start)}&today=${ymd(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())))}&shipped=${plan.shipped ? 1 : 0}&layout=${layout}`;
+}
+
+/** The steps in words, for screen readers. */
+function describe(plan) {
+  return plan.steps.map((s, i) => `${i + 1}. ${s.name}: ${s.state === 'done' ? 'done' : s.state === 'now' ? 'in progress' : 'next'}`).join('. ') + `. ${plan.pct}%.`;
+}
+
 /** Order progress: the merchant's steps from the order's date to shipping, with today's step. */
 function OrderProgress({ config, order }) {
   const plan = progressPlan(config, order, new Date());
@@ -118,19 +131,37 @@ function OrderProgress({ config, order }) {
             {on('percent') ? <s-text>{plan.pct}%</s-text> : null}
           </s-stack>
         ) : null}
-        {on('bar') ? <s-progress value={plan.pct} max={100} accessibilityLabel={`${plan.pct}%`} /> : null}
-        <s-stack gap="small-300">
-          {plan.steps.map((s) => (
-            <s-stack direction="inline" gap="small-200" alignItems="center">
-              <s-icon type={s.state === 'done' ? 'check-circle-filled' : s.state === 'now' ? 'clock' : 'circle'} tone={s.state === 'next' ? 'neutral' : undefined} />
-              <s-stack gap="none">
-                <s-text type={s.state === 'now' ? 'strong' : undefined} color={s.state === 'next' ? 'subdued' : undefined}>{s.name}</s-text>
-                {on('dates') ? <s-text color="subdued">{range(s)}</s-text> : null}
-              </s-stack>
+        {config.image ? (
+          <>
+            {/* The bar and steps as drawn in the design (store colour): wide, or stacked on narrow screens. */}
+            <s-box display="@container (inline-size < 440px) none, auto">
+              <s-image src={progressImage(config.image, order, plan, 'row')} alt={describe(plan)} inlineSize="fill" loading="eager" />
+            </s-box>
+            <s-box display="@container (inline-size < 440px) auto, none">
+              <s-image src={progressImage(config.image, order, plan, 'column')} alt={describe(plan)} inlineSize="fill" loading="eager" />
+            </s-box>
+          </>
+        ) : (
+          <>
+            {on('bar') ? <s-progress value={plan.pct} max={100} accessibilityLabel={`${plan.pct}%`} /> : null}
+            <s-stack gap="small-300">
+              {plan.steps.map((s) => (
+                <s-stack direction="inline" gap="small-200" alignItems="center">
+                  <s-icon type={s.state === 'done' ? 'check-circle-filled' : s.state === 'now' ? 'clock' : 'circle'} tone={s.state === 'next' ? 'neutral' : undefined} />
+                  <s-stack gap="none">
+                    <s-text type={s.state === 'now' ? 'strong' : undefined} color={s.state === 'next' ? 'subdued' : undefined}>{s.name}</s-text>
+                    {on('dates') ? <s-text color="subdued">{range(s)}</s-text> : null}
+                  </s-stack>
+                </s-stack>
+              ))}
             </s-stack>
-          ))}
-        </s-stack>
-        {message ? <s-box background="subdued" borderRadius="base" padding="base">{message}</s-box> : null}
+          </>
+        )}
+        {message ? (
+          <s-box background="subdued" borderRadius="base" padding="base">
+            <s-stack direction="inline" gap="small-200" alignItems="center"><s-text>{plan.shipped ? '📦' : plan.late ? '⏳' : '✨'}</s-text>{message}</s-stack>
+          </s-box>
+        ) : null}
       </s-stack>
     </s-section>
   );

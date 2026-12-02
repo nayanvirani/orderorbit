@@ -81,6 +81,24 @@ class OrderFilesPublicController extends Controller
         return $files->response($f, $via, $request->ip());
     }
 
+    /**
+     * The order progress bar and steps as a picture for one order's dates, from the store's saved
+     * steps (nothing the customer sends is drawn except the dates and whether it shipped).
+     */
+    public function progressImage(Request $request, string $shop): \Symfony\Component\HttpFoundation\Response
+    {
+        $store = preg_match('/^[a-z0-9][a-z0-9-]{0,60}$/', $shop) ? Store::where('shop_domain', $shop.'.myshopify.com')->first() : null;
+        $p = $store ? OrderPage::progress($store) : null;
+        abort_unless($store?->isInstalled() && Features::enabled('order_progress', $store) && $p['active'] && $p['steps'], 404);
+        $data = $request->validate(['placed' => ['required', 'date_format:Y-m-d'], 'today' => ['required', 'date_format:Y-m-d'], 'shipped' => ['nullable', 'in:0,1'], 'layout' => ['nullable', 'in:row,column']]);
+        abort_unless(abs(strtotime($data['placed']) - time()) < 3 * 365 * 86400 && abs(strtotime($data['today']) - time()) < 3 * 86400, 422);
+        $plan = \App\Services\OrderPage\ProgressImage::plan($p, $data['placed'], $data['today'], ($data['shipped'] ?? '0') === '1');
+
+        return response(\App\Services\OrderPage\ProgressImage::png($plan, $p['color'], $p['labels']['bar']['show'], $p['labels']['dates']['show'], $data['layout'] ?? 'row'), 200, [
+            'Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400', 'Access-Control-Allow-Origin' => '*', 'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     // ---------------- Guest page ----------------
 
     public function form(Request $request, string $shop): Response

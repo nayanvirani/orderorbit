@@ -37,6 +37,7 @@ class OrderPageController extends Controller
         abort_unless(Features::enabled('order_progress', $store), 404);
         $data = $request->validate([
             'active' => ['boolean'],
+            'color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'total_days' => ['required', 'integer', 'min:1', 'max:365'],
             'counting' => ['required', 'in:calendar,business'],
             'split' => ['required', 'in:auto,custom'],
@@ -56,7 +57,7 @@ class OrderPageController extends Controller
             $labels[$key] = ['show' => (bool) ($data['labels'][$key]['show'] ?? true)] + ($default === null ? [] : ['text' => trim((string) ($data['labels'][$key]['text'] ?? '')) ?: $default]);
         }
         OrderPage::save($store, 'progress', [
-            'active' => (bool) ($data['active'] ?? false), 'counting' => $data['counting'], 'split' => $data['split'], 'steps' => $steps, 'labels' => $labels,
+            'active' => (bool) ($data['active'] ?? false), 'color' => $data['color'] ?? '#5b45f0', 'counting' => $data['counting'], 'split' => $data['split'], 'steps' => $steps, 'labels' => $labels,
             'total_days' => $data['split'] === 'custom' ? array_sum(array_column($steps, 'days')) : (int) $data['total_days'],
         ]);
         $published = OrderPage::publish($store);
