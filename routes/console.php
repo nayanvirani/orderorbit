@@ -16,6 +16,7 @@ Schedule::command('orderorbit:send-emails')->everyMinute()->withoutOverlapping(1
 
 // Analytics, order totals and Sales pop purchases past their retention window.
 Schedule::command('orderorbit:prune-analytics')->dailyAt('03:15');
+Schedule::command('orderorbit:insights-backfill')->everyMinute()->withoutOverlapping(30); // Insights visits from older events (stops when done)
 
 // Ops alerts for the Growvia team (G26): checks every 5 minutes, a summary every morning.
 Schedule::command('orderorbit:ops-check')->everyFiveMinutes()->withoutOverlapping(10);

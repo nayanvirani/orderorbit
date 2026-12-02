@@ -14,7 +14,7 @@
         <s-link href="{{ app_route('app.cro.overview') }}">Offers</s-link>
         @if (\App\Support\Features::enabled('profit', request()->attributes->get('store')))<s-link href="{{ app_route('app.profit.dashboard') }}">Profit</s-link>@endif
         @if (\App\Support\Features::enabled('protect', request()->attributes->get('store')))<s-link href="{{ app_route('app.protect.alerts') }}">Protect</s-link>@endif
-        <s-link href="{{ app_route('app.analytics') }}">Insights</s-link>
+        <s-link href="{{ \App\Support\Features::enabled('insights_reports', request()->attributes->get('store')) ? app_route('app.insights.overview') : app_route('app.analytics') }}">Insights</s-link>
         <s-link href="{{ app_route('app.automation.index') }}">Automation</s-link>
         <s-link href="{{ app_route('app.experiments.index') }}">Audiences and tests</s-link>
     @else
@@ -24,7 +24,7 @@
         <s-link href="{{ app_route('app.automation.index') }}">Automation</s-link>
         <s-link href="{{ app_route('app.experiments.index') }}">A/B tests</s-link>
         <s-link href="{{ app_route('app.audiences.segments') }}">Audiences</s-link>
-        <s-link href="{{ app_route('app.analytics') }}">Analytics</s-link>
+        <s-link href="{{ \App\Support\Features::enabled('insights_reports', request()->attributes->get('store')) ? app_route('app.insights.overview') : app_route('app.analytics') }}">Analytics</s-link>
     @endif
     <s-link href="{{ app_route('app.settings.store') }}">Settings</s-link>
     <s-link href="{{ app_route('app.support.index') }}">Support</s-link>

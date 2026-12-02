@@ -20,6 +20,14 @@ register(({analytics, browser, init, settings}) => {
   const customer = init.data.customer && init.data.customer.id ? String(init.data.customer.id) : undefined;
   const ua = (init.context && init.context.navigator && init.context.navigator.userAgent) || '';
   const device = /iPad|Tablet/i.test(ua) ? 'tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'mobile' : 'desktop';
+  // Insights: the browser's time zone (only its country is kept) and screen width (kept as a range).
+  let tz;
+  try {
+    tz = Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch (e) {
+    tz = undefined;
+  }
+  const screenWidth = init.context && init.context.window && init.context.window.screen ? init.context.window.screen.width : undefined;
 
   const transmit = (payload) => fetch(ENDPOINT, {
     method: 'POST',
@@ -114,9 +122,10 @@ register(({analytics, browser, init, settings}) => {
     const {started, ctx} = await session(event);
     const doc = (event.context && event.context.document) || {};
     const ga = await gaCookie;
-    const base = Object.assign({vid: event.clientId, cust: customer, dev: device, path: doc.location ? doc.location.pathname : undefined, ga}, ctx);
-    // The old "session" message keeps conversion rate working for reports built on it.
-    if (started) post(Object.assign({k: 's'}, base));
+    const base = Object.assign({vid: event.clientId, cust: customer, dev: device, path: doc.location ? doc.location.pathname : undefined, ga, tz}, ctx);
+    // The old "session" message keeps conversion rate working for reports built on it. It also
+    // carries the browser (read into browser and system names on the server) and screen width.
+    if (started) post(Object.assign({k: 's', ua, sw: screenWidth}, base));
     post(Object.assign(base, payload));
   }
 
@@ -148,7 +157,7 @@ register(({analytics, browser, init, settings}) => {
 
   analytics.subscribe('search_submitted', (event) => {
     const r = event.data.searchResult || {};
-    send(event, {k: 'v', n: 'search_submitted', lb: r.query || undefined});
+    send(event, {k: 'v', n: 'search_submitted', lb: r.query || undefined, rc: Array.isArray(r.productVariants) ? r.productVariants.length : undefined});
   });
 
   const cartLine = (name) => (event) => {

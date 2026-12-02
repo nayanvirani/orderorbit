@@ -26,11 +26,13 @@ class PruneAnalytics extends Command
     public function handle(): int
     {
         $deleted = AnalyticsEvent::where('occurred_at', '<', now()->subDays(self::RETENTION_DAYS))->delete();
+        \Illuminate\Support\Facades\DB::table('analytics_sessions')->where('last_at', '<', now()->subDays(self::RETENTION_DAYS))->delete();
         // Stores that chose a shorter retention in Settings → Privacy.
         foreach (Store::whereNotNull('privacy')->get() as $store) {
             $months = (int) $store->privacy('retention_months');
             if ($months < 13) {
                 $deleted += AnalyticsEvent::where('store_id', $store->id)->where('occurred_at', '<', now()->subMonths($months))->delete();
+                \Illuminate\Support\Facades\DB::table('analytics_sessions')->where('store_id', $store->id)->where('last_at', '<', now()->subMonths($months))->delete();
             }
         }
         $this->info("Pruned {$deleted} analytics events older than ".self::RETENTION_DAYS.' days.');

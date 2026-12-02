@@ -130,6 +130,10 @@ class Shared
         }
         [$label, $items] = $modules[$section];
         $new = Registry::newMenu();
+        // Insights reports (flag insights_reports): the reports grouped like Google Analytics.
+        if ($section === 'analytics' && \App\Support\Features::enabled('insights_reports', $store)) {
+            return self::insightsMenu($request, $store, $user, $items, $new ? 'Insights' : $label);
+        }
         if ($new) {
             // The new menu (flag new_menu): friendlier names; A/B tests and Audiences are one item.
             $rename = ['Overview' => 'Widget results', 'Revenue & attribution' => 'Attribution', 'Personalization rules' => 'Personalization',
@@ -157,6 +161,46 @@ class Shared
         return ['section' => $section, 'label' => $label, 'groups' => [['heading' => null, 'items' => array_map(fn ($i) => [
             'label' => $i[0], 'icon' => $i[1], 'tone' => 'default', 'href' => self::path($i[2], $i[3]), 'active' => (bool) $i[4](),
         ], $items)]]];
+    }
+
+    private static function insightsMenu(Request $request, Store $store, $user, array $old, string $label): array
+    {
+        $view = fn (string $report) => fn () => $request->routeIs('app.insights.view') && $request->route('report') === $report;
+        $item = fn (string $l, string $icon, string $route, array $params, callable $active) => ['label' => $l, 'icon' => $icon, 'tone' => 'default', 'href' => self::path($route, $params), 'active' => (bool) $active()];
+        $r = fn (string $l, string $icon, string $report) => $item($l, $icon, 'app.insights.view', ['report' => $report], $view($report));
+        $is = fn (...$names) => fn () => $request->routeIs(...$names);
+        // Keep the store's other analytics pages (Morning Brief, Sales…) under "More".
+        $more = array_values(array_filter($old, fn ($i) => ! in_array($i[2], ['app.analytics.events', 'app.analytics.funnels', 'app.analytics.revenue', 'app.analytics.journeys'], true)
+            && (! isset($i[5]) || $user?->can($i[5])) && (! isset($i[6]) || \App\Support\Features::enabled($i[6], $store))));
+
+        return ['section' => 'analytics', 'label' => $label, 'groups' => array_values(array_filter([
+            ['heading' => 'Reports', 'items' => [
+                $item('Overview', 'chart', 'app.insights.overview', [], $is('app.insights.overview')),
+                $item('Realtime', 'activity', 'app.insights.realtime', [], $is('app.insights.realtime')),
+            ]],
+            ['heading' => 'Acquisition', 'items' => [$r('Traffic and channels', 'route', 'traffic'), $r('Campaigns', 'target', 'campaigns'), $r('Referring sites', 'plug', 'referrals')]],
+            ['heading' => 'Engagement', 'items' => [
+                $r('Pages', 'list', 'pages'), $r('Landing pages', 'store', 'landing'),
+                $item('Events', 'activity', 'app.analytics.events', [], $is('app.analytics.events')),
+                $r('Site search', 'cursor', 'search'),
+            ]],
+            ['heading' => 'Sales', 'items' => [
+                $r('Product performance', 'package', 'products'),
+                $item('Shopping and checkout', 'bag', 'app.insights.checkout', [], $is('app.insights.checkout')),
+                $r('Sales', 'tag', 'sales'),
+            ]],
+            ['heading' => 'Audience', 'items' => [
+                $r('Countries', 'store', 'geo'), $r('Devices', 'split', 'tech'), $r('New and returning', 'users', 'loyalty'),
+                $item('Retention', 'calendar', 'app.insights.retention', [], $is('app.insights.retention')),
+            ]],
+            ['heading' => 'Explore', 'items' => [
+                $item('Funnels', 'funnel', 'app.analytics.funnels', [], $is('app.analytics.funnels', 'app.analytics.funnel')),
+                $item('Paths', 'route', 'app.insights.paths', [], $is('app.insights.paths')),
+                $item('Attribution', 'tag', 'app.analytics.revenue', [], $is('app.analytics.revenue')),
+                $item('Customer journeys', 'users', 'app.insights.journeys', [], $is('app.insights.journeys', 'app.insights.journey', 'app.analytics.journeys', 'app.analytics.journey')),
+            ]],
+            $more ? ['heading' => 'More', 'items' => array_map(fn ($i) => $item($i[0] === 'Overview' ? 'Widget results' : $i[0], $i[1], $i[2], $i[3], $i[4]), $more)] : null,
+        ]))];
     }
 
     private static function croGroups(Request $request, Store $store): array

@@ -53,7 +53,7 @@ class Journeys
 
         $events = AnalyticsEvent::where('store_id', $store->id)
             ->where(fn ($q) => $q->whereIn('visitor_id', $visitors->all())->when($customer, fn ($q) => $q->orWhere(fn ($q) => $q->where('customer_id', $customer)->where('event', 'auto'))))
-            ->where('event', '!=', 'session')
+            ->whereNotIn('event', ['session', 'line'])
             ->orderBy('occurred_at')->orderBy('id')->limit(2000)->get();
 
         $orderNumber = 0;
@@ -118,7 +118,9 @@ class Journeys
         $deleted = AnalyticsEvent::where('store_id', $store->id)->where('customer_id', $customer)->delete();
         foreach ($visitors->chunk(500) as $chunk) {
             $deleted += AnalyticsEvent::where('store_id', $store->id)->whereIn('visitor_id', $chunk->all())->delete();
+            \Illuminate\Support\Facades\DB::table('analytics_sessions')->where('store_id', $store->id)->whereIn('visitor_id', $chunk->all())->delete();
         }
+        \Illuminate\Support\Facades\DB::table('analytics_sessions')->where('store_id', $store->id)->where('customer_id', $customer)->delete();
 
         return $deleted;
     }

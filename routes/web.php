@@ -385,6 +385,17 @@ Route::prefix('app')->middleware(['shopify.auth', 'spa', \App\Http\Middleware\St
 
         Route::get('/analytics', [\App\Http\Controllers\App\AnalyticsController::class, 'index'])->middleware('store.can:view_dashboard')->name('analytics');
         Route::post('/analytics/connect', [\App\Http\Controllers\App\AnalyticsController::class, 'connect'])->middleware('store.can:manage_settings')->name('analytics.connect');
+        // Insights reports (flag insights_reports): advanced analytics like Google Analytics.
+        Route::prefix('insights/analytics')->name('insights.')->middleware('store.can:view_dashboard')->controller(\App\Http\Controllers\App\InsightsReportsController::class)->group(function () {
+            Route::get('/', 'overview')->name('overview');
+            Route::get('/realtime', 'realtime')->name('realtime');
+            Route::get('/checkout', 'checkout')->name('checkout');
+            Route::get('/retention', 'retention')->name('retention');
+            Route::get('/paths', 'paths')->name('paths');
+            Route::get('/journeys', 'journeys')->name('journeys');
+            Route::get('/journeys/{visitor}', 'journey')->where('visitor', '[A-Za-z0-9_\-]{1,64}')->name('journey');
+            Route::get('/{report}', 'report')->where('report', '[a-z]+')->name('view');
+        });
         // Phase 8: Event Explorer, Funnels, Revenue & Attribution, Customer Journey.
         Route::prefix('analytics')->name('analytics.')->middleware('store.can:view_dashboard')->controller(\App\Http\Controllers\App\AnalyticsReportsController::class)->group(function () {
             Route::get('/events', 'events')->name('events');

@@ -106,13 +106,17 @@ class PixelController extends Controller
             defer(fn () => app(\App\Automation\Triggers::class)->event($store, $data['e'], $label, self::handle($data['x'] ?? null)));
         }
 
-        match ($data['k'] ?? null) {
+        $event = match ($data['k'] ?? null) {
             's' => AnalyticsEvent::create($base + ['event' => 'session', 'name' => 'session_started']),
             'v' => $store->privacy('browsing_events') ? $this->standard($data, $base) : null,
             'e' => $this->experience($data, $base),
             'o' => $this->order($store, $data, $base),
             default => null,
         };
+        // Insights: the visit this event belongs to (pages, time, landing page, browser…).
+        if ($event instanceof AnalyticsEvent) {
+            \App\Services\Analytics\Sessions::touch($event->getAttributes(), ($data['k'] ?? null) === 's' ? \App\Services\Analytics\Sessions::client($data['ua'] ?? null, $data['sw'] ?? null) : []);
+        }
     }
 
     /** Visitor, session, customer, device, page and traffic source, cleaned. */
@@ -121,6 +125,10 @@ class PixelController extends Controller
         $id = fn ($v, $len = 64) => is_string($v) && preg_match('/^[A-Za-z0-9_\-]{1,'.$len.'}$/', $v) ? $v : null;
         $text = fn ($v, $len) => is_scalar($v) && trim((string) $v) !== '' ? mb_substr(mb_strtolower(trim(strip_tags((string) $v))), 0, $len) : null;
         $customer = preg_match('/(\d{1,20})$/', (string) ($data['oc'] ?? $data['cust'] ?? ''), $m) ? $m[1] : null;
+        $source = $text($data['src'] ?? null, 60);
+        $medium = $text($data['med'] ?? null, 60);
+        // The market country at checkout, else the country of the browser's time zone.
+        $country = is_string($data['cc'] ?? null) && preg_match('/^[A-Z]{2}$/', $data['cc']) ? $data['cc'] : \App\Services\Analytics\Sessions::countryOf($data['tz'] ?? null);
 
         return array_filter([
             'visitor_id' => $id($data['vid'] ?? null),
@@ -128,9 +136,12 @@ class PixelController extends Controller
             'customer_id' => $customer,
             'device' => in_array($data['dev'] ?? null, ['mobile', 'tablet', 'desktop'], true) ? $data['dev'] : null,
             'page_type' => isset($data['path']) && is_string($data['path']) ? Events::pageType(mb_substr($data['path'], 0, 300)) : null,
-            'source' => $text($data['src'] ?? null, 60),
-            'medium' => $text($data['med'] ?? null, 60),
+            'source' => $source,
+            'medium' => $medium,
             'campaign' => $text($data['cmp'] ?? null, 100),
+            'path' => \App\Services\Analytics\Sessions::path($data['path'] ?? null),
+            'country' => $country,
+            'channel' => $source !== null || $medium !== null ? \App\Services\Analytics\Channels::of($source, $medium) : null,
         ], fn ($v) => $v !== null);
     }
 
@@ -145,15 +156,15 @@ class PixelController extends Controller
     }
 
     /** Shopify's standard storefront events. */
-    private function standard(array $data, array $base): void
+    private function standard(array $data, array $base): ?AnalyticsEvent
     {
         $name = (string) ($data['n'] ?? '');
         if (! isset(Events::STANDARD[$name]) || in_array($name, ['session_started', 'checkout_completed'], true)) {
-            return;
+            return null;
         }
         $label = isset($data['lb']) && is_scalar($data['lb']) ? mb_substr(trim(strip_tags((string) $data['lb'])), 0, 120) : null;
 
-        AnalyticsEvent::create($base + [
+        return AnalyticsEvent::create($base + [
             'event' => 'std',
             'name' => $name,
             'product_id' => self::numericId($data['p'] ?? null),
@@ -162,21 +173,25 @@ class PixelController extends Controller
             'value' => isset($data['v']) && is_numeric($data['v']) ? round(max(0, (float) $data['v']), 2) : 0,
             // The product, collection or search term (public catalogue data, or what was searched).
             'label' => $label ?: null,
-            'properties' => isset($data['cid']) && self::numericId($data['cid']) ? ['collection_id' => self::numericId($data['cid'])] : null,
+            'properties' => array_filter([
+                'collection_id' => isset($data['cid']) ? self::numericId($data['cid']) : null,
+                // Site search: how many products the search found.
+                'results' => $name === 'search_submitted' && isset($data['rc']) && is_numeric($data['rc']) ? max(0, min(10000, (int) $data['rc'])) : null,
+            ], fn ($v) => $v !== null) ?: null,
         ]);
     }
 
     /** Growvia events from experiences. */
-    private function experience(array $data, array $base): void
+    private function experience(array $data, array $base): ?AnalyticsEvent
     {
         $code = Events::CODES[$data['e']] ?? null;
         $handle = self::handle($data['x'] ?? null);
         if (! $code || ! $handle) {
-            return;
+            return null;
         }
         $type = is_string($data['ty'] ?? null) && preg_match('/^[a-z0-9\-]{1,40}$/', $data['ty']) ? $data['ty'] : null;
 
-        AnalyticsEvent::create($base + [
+        $created = AnalyticsEvent::create($base + [
             'event' => $code,
             'name' => Events::nameFor($data['e'], $type),
             'experience_handle' => $handle,
@@ -199,26 +214,37 @@ class PixelController extends Controller
         if ($code === 'view' && is_string($data['xp'] ?? null) && in_array($data['xv'] ?? null, ['A', 'B', 'C'], true)) {
             $this->toGa($data, 'growvia_experiment_variant', ['experiment_id' => $data['xp'], 'variant' => $data['xv'], 'offer_id' => $handle]);
         }
+
+        return $created;
     }
 
-    private function order(Store $store, array $data, array $base): void
+    private function order(Store $store, array $data, array $base): ?AnalyticsEvent
     {
         $ref = mb_substr((string) ($data['id'] ?? ''), 0, 120);
         if ($ref === '') {
-            return;
+            return null;
         }
         $currency = strtoupper(mb_substr((string) ($data['c'] ?? ''), 0, 3)) ?: null;
         $country = is_string($data['cc'] ?? null) && preg_match('/^[A-Z]{2}$/', $data['cc']) ? $data['cc'] : null;
 
         // Record each order once (the thank-you page can fire twice).
         if (AnalyticsEvent::where('store_id', $store->id)->where('event', 'order')->where('order_ref', $ref)->exists()) {
-            return;
+            return null;
         }
         try {
-            AnalyticsEvent::create($base + ['event' => 'order', 'name' => 'checkout_completed', 'order_ref' => $ref, 'value' => round((float) ($data['v'] ?? 0), 2), 'currency' => $currency, 'country' => $country,
+            $created = AnalyticsEvent::create($base + ['event' => 'order', 'name' => 'checkout_completed', 'order_ref' => $ref, 'value' => round((float) ($data['v'] ?? 0), 2), 'currency' => $currency, 'country' => $country,
                 'quantity' => max(1, (int) array_sum(array_map(fn ($l) => (int) ($l['q'] ?? 1), array_slice((array) ($data['l'] ?? []), 0, 250))))]);
         } catch (UniqueConstraintViolationException) {
-            return;
+            return null;
+        }
+
+        // Insights › Product performance: what was bought (product, quantity, line value).
+        foreach (array_slice((array) ($data['l'] ?? []), 0, 250) as $line) {
+            if (is_array($line) && ($product = self::numericId($line['p'] ?? null))) {
+                AnalyticsEvent::create(array_diff_key($base, ['path' => 1]) + ['event' => 'line', 'order_ref' => $ref, 'product_id' => $product,
+                    'quantity' => max(1, min(1000, (int) ($line['q'] ?? 1))), 'value' => round(max(0, (float) ($line['v'] ?? 0)), 2), 'currency' => $currency,
+                    'label' => isset($line['t']) && is_scalar($line['t']) ? mb_substr(trim(strip_tags((string) $line['t'])), 0, 120) ?: null : null]);
+            }
         }
 
         // Revenue per experience: the lines each offer added.
@@ -237,6 +263,8 @@ class PixelController extends Controller
         }
 
         $this->purchases($store, $ref, $data);
+
+        return $created;
     }
 
     /**
