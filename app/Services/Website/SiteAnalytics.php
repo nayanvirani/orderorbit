@@ -4,17 +4,19 @@ namespace App\Services\Website;
 
 use App\Support\GeoIp;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Analytics for the public website (Internal Admin › Website analytics), like a small Google
- * Analytics kept on our own server: every page view with IP, country, device, browser, where the
- * visitor came from (UTM tags or the referring site) and time on page, plus clicks on buttons such
- * as "Install app". Visitors who accept the cookie banner keep one id across visits (first-party
- * cookie gv_vid); others are counted with an anonymous key that changes every day. A visitor who
- * sends the contact form is linked to their name, email and store.
+ * Analytics for the public website (Internal Admin › Website analytics), kept on our own server
+ * like a small Google Analytics: every page view with IP, country, region, city, device, browser,
+ * screen, channel and source (UTM tags or the referring site), time on page and scroll depth, plus
+ * clicks on tracked buttons and links to other sites. Visitors with the cookie (after Accept, or
+ * without a banner where the settings allow) keep one id across visits; others get an anonymous
+ * key that changes every day. A visitor who sends the contact form is linked to their name, email
+ * and store.
  */
 class SiteAnalytics
 {
@@ -22,12 +24,72 @@ class SiteAnalytics
 
     public const CONSENT = 'gv_consent';
 
-    /** A session ends after this many minutes without a page view. */
+    /** A visit (session) ends after this many minutes without a page view. */
     public const SESSION_MINUTES = 30;
 
-    private const SEARCH = ['google.', 'bing.com', 'duckduckgo.com', 'yahoo.', 'yandex.', 'baidu.com', 'ecosia.org', 'search.brave.com'];
+    public const CHANNELS = ['Organic Search', 'Direct', 'Referral', 'Organic Social', 'AI assistants', 'Email', 'Paid Search', 'Paid Social', 'Other'];
 
-    private const SOCIAL = ['facebook.com', 'instagram.com', 'linkedin.com', 'lnkd.in', 't.co', 'twitter.com', 'x.com', 'reddit.com', 'youtube.com', 'pinterest.', 'tiktok.com', 'quora.com'];
+    private const SEARCH = ['google.', 'bing.com', 'duckduckgo.com', 'yahoo.', 'yandex.', 'baidu.com', 'ecosia.org', 'search.brave.com', 'naver.com', 'seznam.cz'];
+
+    private const SOCIAL = ['facebook.com', 'fb.com', 'instagram.com', 'linkedin.com', 'lnkd.in', 't.co', 'twitter.com', 'x.com', 'reddit.com', 'youtube.com', 'pinterest.', 'tiktok.com', 'quora.com', 'threads.net', 'whatsapp.com', 'telegram.org'];
+
+    private const AI = ['chatgpt.com', 'chat.openai.com', 'perplexity.ai', 'claude.ai', 'gemini.google.com', 'copilot.microsoft.com', 'you.com', 'phind.com', 'poe.com', 'deepseek.com'];
+
+    private const SETTINGS = 'site-analytics-settings:v1';
+
+    /** consent: everywhere | eu (banner only for EU/EEA/UK/CH) | off; timezone for reports; IPs never counted. */
+    public static function settings(): array
+    {
+        $saved = Cache::rememberForever(self::SETTINGS, function () {
+            try {
+                return (array) json_decode((string) DB::table('platform_settings')->where('key', 'site_analytics')->value('value'), true);
+            } catch (Throwable) {
+                return [];
+            }
+        });
+
+        return array_merge(['consent' => 'everywhere', 'timezone' => 'Asia/Kolkata', 'exclude_ips' => []], $saved);
+    }
+
+    public static function saveSettings(array $values): void
+    {
+        DB::table('platform_settings')->updateOrInsert(['key' => 'site_analytics'], ['value' => json_encode($values), 'updated_at' => now(), 'created_at' => now()]);
+        Cache::forget(self::SETTINGS);
+    }
+
+    /** Google Analytics' default channel grouping, plus AI assistants (ChatGPT, Perplexity, Claude…). */
+    public static function channel(?string $source, ?string $medium, ?string $refHost): string
+    {
+        $s = strtolower((string) $source);
+        $m = strtolower((string) $medium);
+        $host = strtolower((string) ($refHost ?: $source));
+        $is = fn (array $list) => $host !== '' && collect($list)->contains(fn ($x) => str_contains($host, $x));
+        $paid = (bool) preg_match('/^(cpc|ppc|paid|paidsearch|paid_search|paid-social|paidsocial|cpm|display|banner)/', $m);
+
+        return match (true) {
+            $s === '' && $m === '' => 'Direct',
+            $paid && ($is(self::SOCIAL) || in_array($s, ['facebook', 'instagram', 'meta', 'linkedin', 'tiktok', 'x', 'twitter', 'pinterest'], true)) => 'Paid Social',
+            $paid => 'Paid Search',
+            in_array($m, ['email', 'e-mail', 'newsletter'], true) || str_contains($s, 'newsletter') || str_contains($s, 'klaviyo') => 'Email',
+            $is(self::AI) || in_array($s, ['chatgpt', 'perplexity', 'claude', 'gemini', 'copilot'], true) => 'AI assistants',
+            $is(self::SEARCH) || $m === 'organic' => 'Organic Search',
+            $is(self::SOCIAL) || in_array($m, ['social', 'social-network', 'sm'], true) => 'Organic Social',
+            $m === 'referral' || $refHost !== null => 'Referral',
+            default => 'Other',
+        };
+    }
+
+    /** Whether this visitor may have the analytics cookie (accepted, or no banner needed here). */
+    public static function consents(Request $request, ?string $country): bool
+    {
+        $choice = $request->cookie(self::CONSENT);
+        if ($choice === 'no') {
+            return false;
+        }
+        $mode = self::settings()['consent'];
+
+        return $choice === 'yes' || $mode === 'off' || ($mode === 'eu' && $country !== null && ! in_array($country, GeoIp::CONSENT_REGION, true));
+    }
 
     /** What a page view needs from the request (read before the reply, saved after it). */
     public static function capture(Request $request, ?string $visitorCookie): array
@@ -46,33 +108,45 @@ class SiteAnalytics
             default => 'referral',
         };
         $ip = (string) $request->ip();
-        $consent = $request->cookie(self::CONSENT) === 'yes';
+        $where = GeoIp::locate($ip);
+        $consent = $visitorCookie !== null && self::consents($request, $where['country']);
 
         return [
-            'key' => $consent && $visitorCookie ? $visitorCookie : 'd:'.substr(hash('sha256', $ip.'|'.$agent.'|'.now()->toDateString().'|'.config('app.key')), 0, 40),
-            'consent' => $consent && $visitorCookie !== null,
-            'ip' => $ip, 'country' => GeoIp::country($ip), 'path' => '/'.ltrim(mb_substr($request->path(), 0, 250), '/'),
+            'key' => $consent ? $visitorCookie : 'd:'.substr(hash('sha256', $ip.'|'.$agent.'|'.now()->toDateString().'|'.config('app.key')), 0, 40),
+            'consent' => $consent, 'ip' => $ip, 'path' => '/'.ltrim(mb_substr($request->path(), 0, 250), '/'),
             'referrer' => $external ? mb_substr($referrer, 0, 255) : null, 'source' => $source, 'medium' => $medium ? mb_substr($medium, 0, 60) : null,
-            'campaign' => $utm('utm_campaign'), 'language' => mb_substr(strtolower(explode(',', (string) $request->headers->get('accept-language', ''))[0]), 0, 12) ?: null,
-        ] + self::device($agent);
+            'campaign' => $utm('utm_campaign'), 'channel' => self::channel($source, $medium, $external ? $refHost : null),
+            'language' => mb_substr(strtolower(explode(',', (string) $request->headers->get('accept-language', ''))[0]), 0, 12) ?: null,
+        ] + $where + self::device($agent);
     }
 
-    /** Device type, browser and system from a user agent. */
+    /** Device type, browser and system (with versions) from a user agent. */
     public static function device(string $agent): array
     {
         $a = strtolower($agent);
+        $v = fn (string $pattern) => preg_match($pattern, $agent, $m) ? $m[1] : null;
+        [$browser, $bv] = match (true) {
+            str_contains($a, 'edg/') => ['Edge', $v('#Edg/(\d+)#')],
+            str_contains($a, 'opr/') || str_contains($a, 'opera') => ['Opera', $v('#OPR/(\d+)#')],
+            str_contains($a, 'samsungbrowser') => ['Samsung Internet', $v('#SamsungBrowser/(\d+)#')],
+            str_contains($a, 'firefox') || str_contains($a, 'fxios') => ['Firefox', $v('#(?:Firefox|FxiOS)/(\d+)#')],
+            str_contains($a, 'chrome') || str_contains($a, 'crios') => ['Chrome', $v('#(?:Chrome|CriOS)/(\d+)#')],
+            str_contains($a, 'safari') => ['Safari', $v('#Version/(\d+(?:\.\d+)?)#')],
+            default => ['Other', null],
+        };
+        [$os, $ov] = match (true) {
+            str_contains($a, 'iphone') || str_contains($a, 'ipad') => ['iOS', $v('#OS (\d+)[_.]\d#')],
+            str_contains($a, 'android') => ['Android', $v('#Android (\d+(?:\.\d+)?)#')],
+            str_contains($a, 'windows') => ['Windows', str_contains($a, 'windows nt 10') ? '10/11' : $v('#Windows NT (\d+\.\d+)#')],
+            str_contains($a, 'mac os') || str_contains($a, 'macintosh') => ['macOS', ($m = $v('#Mac OS X (\d+[_.]\d+)#')) ? str_replace('_', '.', $m) : null],
+            str_contains($a, 'cros') => ['ChromeOS', null],
+            str_contains($a, 'linux') => ['Linux', null],
+            default => ['Other', null],
+        };
 
         return [
             'device' => match (true) { str_contains($a, 'ipad') || str_contains($a, 'tablet') => 'Tablet', str_contains($a, 'mobi') || str_contains($a, 'iphone') || str_contains($a, 'android') => 'Mobile', default => 'Desktop' },
-            'browser' => match (true) {
-                str_contains($a, 'edg/') => 'Edge', str_contains($a, 'opr/') || str_contains($a, 'opera') => 'Opera', str_contains($a, 'samsungbrowser') => 'Samsung Internet',
-                str_contains($a, 'firefox') || str_contains($a, 'fxios') => 'Firefox', str_contains($a, 'chrome') || str_contains($a, 'crios') => 'Chrome',
-                str_contains($a, 'safari') => 'Safari', default => 'Other',
-            },
-            'os' => match (true) {
-                str_contains($a, 'iphone') || str_contains($a, 'ipad') => 'iOS', str_contains($a, 'android') => 'Android', str_contains($a, 'windows') => 'Windows',
-                str_contains($a, 'mac os') || str_contains($a, 'macintosh') => 'macOS', str_contains($a, 'linux') => 'Linux', default => 'Other',
-            },
+            'browser' => $browser, 'browser_version' => $bv, 'os' => $os, 'os_version' => $ov,
         ];
     }
 
@@ -86,37 +160,64 @@ class SiteAnalytics
                 $newSession = ! $visitor || ! $visitor->session_key || \Illuminate\Support\Carbon::parse($visitor->last_seen_at)->lt($now->copy()->subMinutes(self::SESSION_MINUTES));
                 $session = $newSession ? Str::random(24) : $visitor->session_key;
                 $fields = ['last_seen_at' => $now, 'session_key' => $session, 'ip' => $c['ip'], 'country' => $c['country'] ?? $visitor?->country,
-                    'device' => $c['device'], 'browser' => $c['browser'], 'os' => $c['os'], 'language' => $c['language'], 'consent' => $c['consent']];
+                    'region' => $c['region'] ?? $visitor?->region, 'city' => $c['city'] ?? $visitor?->city,
+                    'device' => $c['device'], 'browser' => $c['browser'], 'browser_version' => $c['browser_version'], 'os' => $c['os'], 'os_version' => $c['os_version'],
+                    'language' => $c['language'], 'consent' => $c['consent']];
                 if ($visitor) {
                     DB::table('site_visitors')->where('id', $visitor->id)->update($fields + ['pageviews' => $visitor->pageviews + 1, 'visits' => $visitor->visits + ($newSession ? 1 : 0)]);
                     $id = $visitor->id;
                 } else {
                     $id = DB::table('site_visitors')->insertGetId($fields + ['visitor_key' => $c['key'], 'first_seen_at' => $now, 'visits' => 1, 'pageviews' => 1,
-                        'first_landing' => $c['path'], 'first_source' => $c['source'], 'first_referrer' => $c['referrer']]);
+                        'first_landing' => $c['path'], 'first_source' => $c['source'], 'first_referrer' => $c['referrer'], 'first_channel' => $c['channel']]);
                 }
-                DB::table('site_hits')->insert(['site_visitor_id' => $id, 'token' => $token, 'session_key' => $session, 'kind' => 'view', 'path' => $c['path'],
-                    'referrer' => $c['referrer'], 'source' => $c['source'], 'medium' => $c['medium'], 'campaign' => $c['campaign'],
-                    'ip' => $c['ip'], 'country' => $c['country'], 'created_at' => $now]);
+                // Within a visit, the source of its first page counts (as in Google Analytics).
+                $first = $newSession ? null : DB::table('site_hits')->where('session_key', $session)->where('kind', 'view')->orderBy('id')->first(['source', 'medium', 'campaign', 'channel']);
+                DB::table('site_hits')->insert(['site_visitor_id' => $id, 'token' => $token, 'session_key' => $session, 'kind' => 'view', 'entry' => $newSession, 'path' => $c['path'],
+                    'referrer' => $c['referrer'], 'source' => $first->source ?? $c['source'], 'medium' => $first->medium ?? $c['medium'], 'campaign' => $first->campaign ?? $c['campaign'],
+                    'channel' => $first->channel ?? $c['channel'], 'ip' => $c['ip'], 'country' => $c['country'], 'region' => $c['region'], 'city' => $c['city'], 'created_at' => $now]);
             });
         } catch (Throwable $e) {
             report($e);
         }
     }
 
-    /** The page's beacon: time on page (when leaving) or a click on a tracked button. */
-    public static function beacon(string $token, ?int $ms, ?string $event, ?string $label): void
+    /**
+     * The page's beacon: details only the browser knows (screen, time zone, title) when the page
+     * opens, time on page and scroll depth when it's left, or a click on a tracked button or link.
+     */
+    public static function beacon(string $token, array $data): void
     {
         $view = DB::table('site_hits')->where('token', $token)->where('kind', 'view')->first();
         if (! $view) {
             return;
         }
-        if ($event !== null && $event !== '') {
+        $event = (string) ($data['e'] ?? '');
+        if ($event !== '') {
             DB::table('site_hits')->insert(['site_visitor_id' => $view->site_visitor_id, 'session_key' => $view->session_key, 'kind' => 'event', 'path' => $view->path,
-                'event' => mb_substr(preg_replace('/[^a-z0-9_]/', '', strtolower($event)), 0, 60), 'label' => $label !== null ? mb_substr(trim($label), 0, 120) : null,
-                'ip' => $view->ip, 'country' => $view->country, 'created_at' => now()]);
-        } elseif ($ms !== null && $ms > 0) {
-            // Time on page, at most 30 minutes (a tab left open isn't reading).
-            DB::table('site_hits')->where('id', $view->id)->update(['duration_ms' => min($ms, 30 * 60 * 1000)]);
+                'event' => mb_substr(preg_replace('/[^a-z0-9_]/', '', strtolower($event)), 0, 60), 'label' => isset($data['l']) ? mb_substr(trim((string) $data['l']), 0, 120) : null,
+                'ip' => $view->ip, 'country' => $view->country, 'region' => $view->region, 'city' => $view->city, 'channel' => $view->channel, 'created_at' => now()]);
+
+            return;
+        }
+        $hit = [];
+        if (isset($data['d']) && (int) $data['d'] > 0) {
+            $hit['duration_ms'] = min((int) $data['d'], 30 * 60 * 1000); // a tab left open isn't reading
+        }
+        if (isset($data['s'])) {
+            $hit['scroll_pct'] = max(0, min(100, (int) $data['s']));
+        }
+        if (! empty($data['ti'])) {
+            $hit['title'] = mb_substr(trim((string) $data['ti']), 0, 200);
+        }
+        if ($hit) {
+            DB::table('site_hits')->where('id', $view->id)->update($hit);
+        }
+        $visitor = array_filter([
+            'screen' => preg_match('/^\d{2,5}x\d{2,5}$/', (string) ($data['sc'] ?? '')) ? $data['sc'] : null,
+            'timezone' => preg_match('#^[A-Za-z_]+(/[A-Za-z0-9_+\-]+){0,2}$#', (string) ($data['tz'] ?? '')) ? mb_substr($data['tz'], 0, 60) : null,
+        ]);
+        if ($visitor) {
+            DB::table('site_visitors')->where('id', $view->site_visitor_id)->update($visitor);
         }
     }
 

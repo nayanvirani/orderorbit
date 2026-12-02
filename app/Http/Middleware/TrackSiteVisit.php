@@ -21,14 +21,23 @@ class TrackSiteVisit
         $response = $next($request);
         $prefetch = str_contains(strtolower($request->headers->get('sec-purpose', '').$request->headers->get('purpose', '')), 'prefetch');
         if (! $request->isMethod('GET') || $response->getStatusCode() !== 200 || $request->attributes->get('crawler') || $prefetch
-            || ! str_contains((string) $response->headers->get('Content-Type'), 'text/html') || $request->user()?->is_admin) {
+            || ! str_contains((string) $response->headers->get('Content-Type'), 'text/html') || $request->user()?->is_admin
+            || in_array($request->ip(), SiteAnalytics::settings()['exclude_ips'], true)) {
             return $response;
         }
 
+        // The cookie needs Accept, unless the settings allow it without a banner for this country.
+        $country = \App\Support\GeoIp::country($request->ip());
         $visitor = SiteAnalytics::visitorCookie($request);
-        if ($request->cookie(SiteAnalytics::CONSENT) === 'yes' && ! $visitor) {
-            $visitor = Str::random(32);
-            Cookie::queue(Cookie::make(SiteAnalytics::COOKIE, $visitor, 60 * 24 * 365, '/', null, $request->isSecure(), true, false, 'Lax'));
+        if (SiteAnalytics::consents($request, $country)) {
+            if (! $visitor) {
+                $visitor = Str::random(32);
+                Cookie::queue(Cookie::make(SiteAnalytics::COOKIE, $visitor, 60 * 24 * 365, '/', null, $request->isSecure(), true, false, 'Lax'));
+            }
+            if (! $request->cookie(SiteAnalytics::CONSENT)) {
+                // No banner for this visit (checked again on the next one).
+                Cookie::queue(Cookie::make(SiteAnalytics::CONSENT, 'auto', 0, '/', null, $request->isSecure(), false, false, 'Lax'));
+            }
         }
         $capture = SiteAnalytics::capture($request, $visitor);
         $token = Str::random(20);

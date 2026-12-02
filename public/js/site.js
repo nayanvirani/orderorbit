@@ -17,15 +17,32 @@
         const body = new URLSearchParams({ h: hit, ...data });
         if (!(navigator.sendBeacon && navigator.sendBeacon('/t', body))) fetch('/t', { method: 'POST', body, keepalive: true }).catch(() => {});
     };
+    // What only the browser knows: screen size, time zone and the page's title.
+    let tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* older browsers */ }
+    beacon({ sc: screen.width + 'x' + screen.height, tz, ti: document.title.slice(0, 200) });
+    // How far down the page the visitor read (sent with the time on page).
+    let scrolled = 0;
+    const measure = () => {
+        const h = document.documentElement.scrollHeight - innerHeight;
+        scrolled = Math.max(scrolled, h > 0 ? Math.min(100, Math.round(scrollY / h * 100)) : 100);
+    };
+    addEventListener('scroll', measure, { passive: true });
+    measure();
     addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden' && !timed) { timed = true; beacon({ d: String(Date.now() - started) }); }
+        if (document.visibilityState === 'hidden' && !timed) { timed = true; beacon({ d: String(Date.now() - started), s: String(scrolled) }); }
     });
     document.addEventListener('click', (e) => {
         const el = e.target.closest('[data-event]');
-        if (!el) return;
-        const label = el.textContent.trim().slice(0, 80);
-        track(el.dataset.event, { label });
-        beacon({ e: el.dataset.event, l: label });
+        if (el) {
+            const label = el.textContent.trim().slice(0, 80);
+            track(el.dataset.event, { label });
+            beacon({ e: el.dataset.event, l: label });
+            return;
+        }
+        // Links to other websites.
+        const a = e.target.closest('a[href]');
+        if (a && a.host && a.host !== location.host && /^https?:/.test(a.protocol)) beacon({ e: 'outbound_click', l: a.host + a.pathname.slice(0, 80) });
     });
 
     // Cookie banner: the choice is remembered for a year; Accept lets the visitor be recognised on later visits.

@@ -59,9 +59,10 @@ Route::get('/robots.txt', [SiteController::class, 'robots'])->name('site.robots'
 // Public website (Part A)
 // Website analytics beacon: time on page and clicks on tracked buttons (no cookies needed).
 Route::post('/t', function (\Illuminate\Http\Request $request) {
-    $data = $request->validate(['h' => ['required', 'string', 'regex:/^[A-Za-z0-9]{20}$/'], 'd' => ['nullable', 'integer', 'min:0'], 'e' => ['nullable', 'string', 'max:60'], 'l' => ['nullable', 'string', 'max:200']]);
+    $data = $request->validate(['h' => ['required', 'string', 'regex:/^[A-Za-z0-9]{20}$/'], 'd' => ['nullable', 'integer', 'min:0'], 's' => ['nullable', 'integer', 'min:0', 'max:100'],
+        'e' => ['nullable', 'string', 'max:60'], 'l' => ['nullable', 'string', 'max:200'], 'sc' => ['nullable', 'string', 'max:16'], 'tz' => ['nullable', 'string', 'max:60'], 'ti' => ['nullable', 'string', 'max:300']]);
     if (! \App\Support\Crawlers::identify((string) $request->userAgent())) {
-        \App\Services\Website\SiteAnalytics::beacon($data['h'], isset($data['d']) ? (int) $data['d'] : null, $data['e'] ?? null, $data['l'] ?? null);
+        \App\Services\Website\SiteAnalytics::beacon($data['h'], $data);
     }
 
     return response()->noContent();
@@ -454,6 +455,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             // Usage insights (G27).
             Route::get('/usage', [\App\Http\Controllers\Admin\UsageInsightsController::class, 'index'])->middleware('admin.can:analytics')->name('usage');
             Route::get('/website-analytics', [\App\Http\Controllers\Admin\WebsiteAnalyticsController::class, 'index'])->middleware('admin.can:analytics')->name('site-analytics');
+            Route::post('/website-analytics/settings', [\App\Http\Controllers\Admin\WebsiteAnalyticsController::class, 'saveSettings'])->middleware('admin.can:settings')->name('site-analytics.settings');
             Route::get('/website-analytics/visitors/{visitor}', [\App\Http\Controllers\Admin\WebsiteAnalyticsController::class, 'visitor'])->whereNumber('visitor')->middleware('admin.can:analytics')->name('site-analytics.visitor');
             Route::get('/usage/export', [\App\Http\Controllers\Admin\UsageInsightsController::class, 'export'])->middleware('admin.can:analytics')->name('usage.export');
             Route::post('/ops/{alert}/resolve', [\App\Http\Controllers\Admin\OpsController::class, 'resolve'])->whereNumber('alert')->middleware('admin.can:failures')->name('ops.resolve');

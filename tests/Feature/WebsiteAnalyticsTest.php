@@ -84,9 +84,9 @@ class WebsiteAnalyticsTest extends TestCase
         $this->visit('/pricing');
         $this->visit('/robots.txt', 'Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)');
         $admin = $this->admin();
-        $this->actingAs($admin)->get('/admin/website-analytics')->assertOk()->assertSee('Website analytics')->assertSee('/pricing')->assertSee('Install clicks');
+        $this->actingAs($admin)->get('/admin/website-analytics')->assertOk()->assertSee('Website analytics')->assertSee('/pricing')->assertSee('Engagement rate');
         $id = DB::table('site_visitors')->value('id');
-        $this->actingAs($admin)->get('/admin/website-analytics/visitors/'.$id)->assertOk()->assertSee('Everything this visitor did');
+        $this->actingAs($admin)->get('/admin/website-analytics/visitors/'.$id)->assertOk()->assertSee('Visits, newest first')->assertSee('Device and first visit');
 
         $this->actingAs($admin)->get('/admin/crawlers')->assertOk()->assertSee('Crawlers seen in the last 30 days')->assertSee('GPTBot');
         $this->actingAs($admin)->post('/admin/crawlers/bot', ['bot' => 'GPTBot', 'block' => 1])->assertRedirect();
@@ -104,5 +104,44 @@ class WebsiteAnalyticsTest extends TestCase
         }
         $this->withHeaders(['User-Agent' => 'Mozilla/5.0 (compatible; ClaudeBot/1.0)'])->get('/storefront/orderorbit.js')->assertForbidden();
         $this->withHeaders(['User-Agent' => self::CHROME])->get('/storefront/orderorbit.js')->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    }
+
+    public function test_google_analytics_style_reports_channels_locations_filters_and_settings(): void
+    {
+        $this->withoutDefer();
+        $this->assertSame('Organic Search', \App\Services\Website\SiteAnalytics::channel('google.com', 'organic', 'www.google.com'));
+        $this->assertSame('AI assistants', \App\Services\Website\SiteAnalytics::channel('chatgpt.com', 'referral', 'chatgpt.com'));
+        $this->assertSame('Paid Social', \App\Services\Website\SiteAnalytics::channel('facebook', 'cpc', null));
+        $this->assertSame('Email', \App\Services\Website\SiteAnalytics::channel('growvia', 'email', null));
+        $this->assertSame('Direct', \App\Services\Website\SiteAnalytics::channel(null, null, null));
+        $this->assertSame('India', \App\Support\GeoIp::countryName('IN'));
+        $this->assertSame('🇮🇳', \App\Support\GeoIp::flag('IN'));
+
+        $page = $this->visit('/features', self::CHROME, ['Referer' => 'https://chatgpt.com/']);
+        preg_match('/<meta name="gv-hit" content="([A-Za-z0-9]{20})">/', $page->getContent(), $m);
+        $this->withHeaders(['User-Agent' => self::CHROME])->post('/t', ['h' => $m[1], 'sc' => '1920x1080', 'tz' => 'Asia/Kolkata', 'ti' => 'Features | Growvia'])->assertNoContent();
+        $this->withHeaders(['User-Agent' => self::CHROME])->post('/t', ['h' => $m[1], 'd' => 15000, 's' => 80])->assertNoContent();
+        $this->visit('/pricing');
+        $hit = DB::table('site_hits')->where('path', '/features')->first();
+        $this->assertSame(['AI assistants', 'Features | Growvia', 80, 1], [$hit->channel, $hit->title, (int) $hit->scroll_pct, (int) $hit->entry]);
+        $this->assertSame('AI assistants', DB::table('site_hits')->where('path', '/pricing')->value('channel'), 'The visit keeps its first source');
+        $visitor = DB::table('site_visitors')->first();
+        $this->assertSame(['1920x1080', 'Asia/Kolkata', '140', '10/11'], [$visitor->screen, $visitor->timezone, $visitor->browser_version, $visitor->os_version]);
+
+        $admin = $this->admin();
+        foreach (['overview' => 'Users over time', 'realtime' => 'Views per minute', 'acquisition' => 'AI assistants', 'engagement' => 'Pages and screens', 'audience' => 'Screen resolutions', 'visitors' => 'Search name', 'settings' => 'Cookie banner'] as $tab => $see) {
+            $this->actingAs($admin)->get('/admin/website-analytics?tab='.$tab)->assertOk()->assertSee($see);
+        }
+        // Engaged: 15 seconds on the first page and two pages in the visit.
+        $this->actingAs($admin)->get('/admin/website-analytics?tab=engagement')->assertSee('100%');
+        // Filtering by a value narrows every report.
+        $this->actingAs($admin)->get('/admin/website-analytics?tab=engagement&f[page]=/pricing')->assertOk()->assertSee('Page: /pricing')->assertDontSee('Features | Growvia');
+        $this->actingAs($admin)->get('/admin/website-analytics?from=2026-11-01&to=2026-11-02')->assertOk()->assertSee('1 Nov 2026');
+
+        $this->actingAs($admin)->post('/admin/website-analytics/settings', ['consent' => 'eu', 'timezone' => 'Asia/Kolkata', 'exclude_ips' => "127.0.0.1\nnot-an-ip"])->assertRedirect();
+        $this->assertSame(['eu', ['127.0.0.1']], [\App\Services\Website\SiteAnalytics::settings()['consent'], \App\Services\Website\SiteAnalytics::settings()['exclude_ips']]);
+        $before = DB::table('site_hits')->count();
+        $this->visit('/about');
+        $this->assertSame($before, DB::table('site_hits')->count(), 'Excluded IP');
     }
 }
