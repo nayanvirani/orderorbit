@@ -63,16 +63,15 @@ function OrderPageBlock({ kind }) {
         console.warn(`Growvia ${kind}: not shown`, !payload ? 'no Growvia settings published' : !config ? 'turned off in Growvia' : 'no order on this page');
         return;
       }
-      let order = null;
+      // The order page gives the order's id, number, date and cancellation; shipping comes from the
+      // Customer Account API when Shopify allows it (without it the order counts as not shipped).
+      const base = shopify.order.value;
+      let order = { id: base.id, name: base.name, processedAt: base.processedAt, cancelledAt: base.cancelledAt || null };
       try {
-        order = await loadOrder(current);
+        const more = await loadOrder(current);
+        if (more) order = { ...more, ...Object.fromEntries(Object.entries(order).filter(([, v]) => v != null)) };
       } catch (e) {
-        console.warn(`Growvia ${kind}: the order could not be read`, e);
-        return;
-      }
-      if (!order) {
-        console.warn(`Growvia ${kind}: the order could not be read`);
-        return;
+        console.warn(`Growvia ${kind}: shipping status not available`, e && e.message);
       }
       if (kind === 'order-progress') {
         if (alive) setState({ config, order });

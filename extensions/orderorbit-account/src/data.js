@@ -21,7 +21,7 @@ async function customerApi(query, variables) {
     body: JSON.stringify({ query, variables: variables || {} }),
   });
   const json = await response.json();
-  if (json.errors && json.errors.length && !json.data) throw new Error(json.errors[0].message);
+  if (json.errors && json.errors.length && (!json.data || Object.values(json.data).every((v) => v == null))) throw new Error(json.errors.map((e) => e.message).join('; '));
   return json.data || {};
 }
 

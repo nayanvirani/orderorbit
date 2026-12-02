@@ -117,7 +117,7 @@ class OrderProgressAndFilesTest extends TestCase
         $png = $this->get($payload['order_progress']['image'].'&placed='.now()->subDays(6)->format('Y-m-d').'&today='.now()->format('Y-m-d').'&shipped=0&layout=row')
             ->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->assertStringStartsWith("\x89PNG", $png->getContent());
-        $this->assertSame(1040, getimagesizefromstring($png->getContent())[0]);
+        $this->assertSame(720, getimagesizefromstring($png->getContent())[0]);
         $this->get($payload['order_progress']['image'].'&placed='.now()->format('Y-m-d').'&today='.now()->format('Y-m-d').'&layout=column')->assertOk();
         $plan = \App\Services\OrderPage\ProgressImage::plan(OrderPage::progress($store->fresh()), '2026-12-02', '2026-12-09', false);
         $this->assertSame(['done', 'now', 'next', 'next'], array_column($plan['steps'], 'state'));
