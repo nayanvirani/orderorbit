@@ -5,12 +5,11 @@ import { ago, Page } from '../../components/ui.jsx';
 import { appUrl, route, useRouter } from '../../router.jsx';
 
 export const FILES_CSS = `
-.of-card{background:#fff;border:1px solid var(--p-color-border,#e3e3e3);border-radius:12px;padding:16px 18px;margin-bottom:16px}
-.of-card h2{font-size:15px;margin:0 0 4px}.of-hint{color:#616161;font-size:13px;margin:0 0 12px}
+.of-page{display:grid;gap:16px}.of-hint{color:#616161;font-size:13px;margin:0 0 12px}
 .of-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
 @media(max-width:1000px){.of-grid{grid-template-columns:1fr}}
 .of-table{width:100%;border-collapse:collapse}.of-table th,.of-table td{text-align:left;padding:7px 4px;border-bottom:1px solid #f1f1f1;font-size:13px;vertical-align:middle}.of-table th{color:#616161;font-weight:600}
-.of-card input[type=text],.of-card input[type=search],.of-card select{padding:7px 9px;border:1px solid #8a8a8a;border-radius:8px;font:inherit;width:100%;background:#fff}
+.of-page input[type=text],.of-page input[type=search],.of-page select{padding:7px 9px;border:1px solid #8a8a8a;border-radius:8px;font:inherit;font-weight:400;width:100%;background:#fff;box-sizing:border-box}
 .of-checks{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;font-size:13px}@media(max-width:700px){.of-checks{grid-template-columns:1fr}}
 .of-checks label{display:flex;gap:8px;align-items:flex-start}
 .of-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:12px}@media(max-width:700px){.of-fields{grid-template-columns:1fr}}
@@ -39,10 +38,10 @@ export default function OrderFiles({ types, settings, orders, guestUrl, download
   return (
     <Page heading="Order files" back={route('app.automation.index')} backLabel="Automation">
       <style>{FILES_CSS}</style>
+      <div className="of-page">
       <p className="of-hint">Documents for each item of an order: warranty cards, appraisal or IGI certificates, engraving images. Only that order's customer can see them.</p>
 
-      <div className="of-card">
-        <h2>Add files to an order</h2>
+      <s-section heading="Add files to an order">
         <form onSubmit={(e) => { e.preventDefault(); open(search); }} style={{ display: 'flex', gap: 8, maxWidth: 480 }}>
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Order number, e.g. #1042" aria-label="Order number" />
           <s-button type="submit" variant="primary">Open order</s-button>
@@ -57,11 +56,10 @@ export default function OrderFiles({ types, settings, orders, guestUrl, download
           </table>
         )}
         <p className="of-hint" style={{ marginTop: 10, marginBottom: 0 }}>{downloads} {downloads === 1 ? 'download' : 'downloads'} by customers in the last 30 days.</p>
-      </div>
+      </s-section>
 
       <div className="of-grid">
-        <div className="of-card">
-          <h2>File types</h2>
+        <s-section heading="File types">
           <p className="of-hint">The documents you give customers with an item. Removing a type keeps the files already added.</p>
           <table className="of-table">
             <thead><tr><th>Name customers see</th><th style={{ width: 170 }}>Files allowed</th><th style={{ width: 80 }}>Email</th><th /></tr></thead>
@@ -79,10 +77,9 @@ export default function OrderFiles({ types, settings, orders, guestUrl, download
             <s-button onClick={() => setList((l) => [...l, { id: null, name: '', accepts: 'pdf,image', notify: true }])}>Add file type</s-button>
             <s-button variant="primary" onClick={saveTypes}>Save file types</s-button>
           </div>
-        </div>
+        </s-section>
 
-        <div className="of-card">
-          <h2>Who can see a file</h2>
+        <s-section heading="Who can see a file">
           <div className="of-lock">
             <p style={{ margin: '0 0 6px' }}><b>Signed in:</b> the order must be in the customer's account, their email must be the order's email, and the order number must match.</p>
             <p style={{ margin: '0 0 6px' }}><b>Guests:</b> the order email and order number must match the same order, then a 6-digit code goes to that email. Files show only after the code.</p>
@@ -90,11 +87,10 @@ export default function OrderFiles({ types, settings, orders, guestUrl, download
           </div>
           <p className="of-hint" style={{ margin: '12px 0 6px' }}>"Find your documents" page for guests. Link to it from your store, for example in the footer or the order confirmation email:</p>
           <div className="of-copy"><code>{guestUrl}</code><s-button onClick={copy}>Copy</s-button></div>
-        </div>
+        </s-section>
       </div>
 
-      <div className="of-card">
-        <h2>Settings and text</h2>
+      <s-section heading="Settings and text">
         <div className="of-checks">
           <label><input type="checkbox" checked={s.account} onChange={(e) => setS({ ...s, account: e.target.checked })} /> Show "{s.text.title}" on the order page in customer accounts</label>
           <label><input type="checkbox" checked={s.guest} onChange={(e) => setS({ ...s, guest: e.target.checked })} /> Let guests find their documents with email and order number</label>
@@ -110,6 +106,7 @@ export default function OrderFiles({ types, settings, orders, guestUrl, download
         </div>
         <div style={{ marginTop: 12 }}><s-button variant="primary" onClick={saveSettings}>Save settings</s-button></div>
         <p className="of-hint" style={{ marginTop: 10, marginBottom: 0 }}>Add the Growvia block with block type <b>Order files</b> to the Order status page in Shopify's customer accounts editor.</p>
+      </s-section>
       </div>
     </Page>
   );

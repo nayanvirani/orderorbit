@@ -6,18 +6,39 @@ import { Page } from '../../components/ui.jsx';
 import { route, useRouter, useShared } from '../../router.jsx';
 
 const CSS = `
-.op-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
-@media(max-width:1000px){.op-grid{grid-template-columns:1fr}}
-.op-card{background:#fff;border:1px solid var(--p-color-border,#e3e3e3);border-radius:12px;padding:16px 18px;margin-bottom:16px}
-.op-card h2{font-size:15px;margin:0 0 4px}.op-hint{color:#616161;font-size:13px;margin:0 0 12px}
-.op-row{display:flex;gap:12px;flex-wrap:wrap}.op-row>label{flex:1;min-width:160px}
-.op-card label.f{display:grid;gap:4px;font-weight:600;font-size:13px;margin-bottom:12px}
-.op-card input[type=text],.op-card input[type=number],.op-card input[type=date],.op-card select{padding:7px 9px;border:1px solid #8a8a8a;border-radius:8px;font:inherit;width:100%;background:#fff}
-.op-table{width:100%;border-collapse:collapse}.op-table th,.op-table td{text-align:left;padding:6px 4px;border-bottom:1px solid #f1f1f1;font-size:13px;vertical-align:middle}.op-table th{color:#616161;font-weight:600}
-.op-seg{display:inline-flex;border:1px solid #8a8a8a;border-radius:8px;overflow:hidden}.op-seg button{border:0;background:#fff;padding:6px 12px;font:inherit;cursor:pointer}.op-seg button[aria-pressed=true]{background:#303030;color:#fff}
-.op-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:#f1f1f1}
+.op-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(320px,1fr);gap:16px;align-items:start}
+@media(max-width:1100px){.op-grid{grid-template-columns:1fr}}
+.op-side{position:sticky;top:12px;display:grid;gap:16px}
+@media(max-width:1100px){.op-side{position:static}}
+.op-stack{display:grid;gap:16px}
+.op-hint{color:#616161;font-size:13px;margin:0}
+.op-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:700px){.op-fields{grid-template-columns:1fr}}
+.op-field{display:grid;gap:4px;font-size:13px;font-weight:600;align-content:start}
+.op-field small{font-weight:400;color:#616161}
+.op-in{padding:7px 9px;border:1px solid #8a8a8a;border-radius:8px;font:inherit;font-weight:400;width:100%;background:#fff;box-sizing:border-box}
+.op-in:disabled{background:#f6f6f6;color:#616161}
+textarea.op-in{resize:vertical;min-height:54px;line-height:1.4}
+.op-seg{display:inline-flex;border:1px solid #8a8a8a;border-radius:8px;overflow:hidden;width:max-content}
+.op-seg button{border:0;background:#fff;padding:7px 12px;font:inherit;cursor:pointer;white-space:nowrap}
+.op-seg button[aria-pressed=true]{background:#303030;color:#fff}
+.op-steps{display:grid;gap:8px}
+.op-steprow{display:grid;grid-template-columns:28px minmax(0,1fr) 96px 84px;gap:10px;align-items:center}
+.op-steprow.head{font-size:12px;color:#616161;font-weight:600}
+.op-num{width:24px;height:24px;border-radius:50%;background:#f1f1f1;display:grid;place-items:center;font-size:12px;font-weight:700}
+.op-pill{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:600;background:#f1f1f1;text-align:center}
+.op-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .op-note{background:#f7f7f7;border-radius:10px;padding:10px 12px;font-size:13px}
-.op-err{color:#8e1f0b;font-size:13px;margin:4px 0 0}
+.op-err{color:#8e1f0b;font-size:13px;margin:4px 0 0;font-weight:400}
+.op-group{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#616161;margin:4px 0 0}
+.op-label{display:grid;grid-template-columns:22px 180px minmax(0,1fr);gap:8px 10px;align-items:center;padding:8px 0;border-top:1px solid #f1f1f1;min-height:36px}
+.op-label:first-of-type{border-top:0}
+.op-label b{font-size:13px;font-weight:600}
+.op-label .op-dash{color:#8a8a8a;font-size:13px}
+@media(max-width:700px){.op-label{grid-template-columns:22px minmax(0,1fr)}.op-label>.op-in,.op-label>.op-dash{grid-column:2}}
+.op-label.off b{color:#8a8a8a}
+.op-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.op-controls .op-field:last-child{grid-column:1/-1}
 .op-ca{background:#fff;border:1px solid #e5e5e5;border-radius:12px;padding:18px}
 .op-ca h3{font-size:16px;margin:0 0 2px}.op-sub{color:#707070;font-size:13px;margin:0 0 12px}
 .op-bar{height:8px;border-radius:4px;background:#ececec;overflow:hidden;margin:6px 0 10px}.op-bar i{display:block;height:100%;background:#303030;border-radius:4px}
@@ -26,8 +47,8 @@ const CSS = `
 .op-step.done .op-dot{background:#303030;border-color:#303030;color:#fff}.op-step.now .op-dot{border-color:#303030;color:#303030;box-shadow:0 0 0 4px #ececec}
 .op-step.now b{font-weight:700}.op-step span{display:block;color:#707070;font-size:12.5px}
 .op-msg{background:#f6f6f6;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:13.5px}
-.op-today{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;margin-bottom:12px;background:#fff8db;border:1px solid #f1e2a6;border-radius:8px;padding:8px 10px}
-.op-today input,.op-today select{width:auto!important}
+.op-status{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.op-status label{display:flex;gap:10px;align-items:center;font-weight:600}
 `;
 
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -126,94 +147,112 @@ export default function OrderProgress({ settings, labelNames }) {
   const err = (k) => errors[k] && <p className="op-err">{errors[k]}</p>;
   const total = s.split === 'custom' ? days.reduce((a, b) => a + b, 0) : s.total_days;
 
+  const GROUPS = [['While it\'s being made', ['title', 'ordered', 'ship_by', 'current', 'percent', 'bar', 'dates', 'message', 'last_next', 'late']], ['Once it ships', ['done', 'done_message', 'track']]];
+  const LONG = ['message', 'late', 'done_message'];
+
   return (
     <Page heading="Order progress" back={route('app.automation.index')} backLabel="Automation"
       primary={!readOnly && <s-button slot="primary-action" variant="primary" onClick={save}>Save</s-button>}>
       <style>{CSS}</style>
-      <p className="op-hint">One tracker for your store. It shows on every order's page in customer accounts, worked out from that order's date. Add the Growvia block with block type <b>Order progress</b> to the Order status page in Shopify's customer accounts editor.</p>
-      <div className="op-grid">
-        <div>
-          <div className="op-card">
-            <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 600, marginBottom: 12 }}>
-              <input type="checkbox" checked={s.active} disabled={readOnly} onChange={(e) => set('active', e.target.checked)} /> Show the tracker on customers' order pages
-            </label>
-            <div className="op-row">
-              <label className="f">Days from order to shipping
-                {s.split === 'custom'
-                  ? <input type="number" value={total} disabled />
-                  : <input type="number" min={1} max={365} value={s.total_days} disabled={readOnly} onChange={(e) => set('total_days', Math.max(1, Number(e.target.value) || 1))} />}
-                {err('total_days')}
-              </label>
-              <label className="f">Count
-                <select value={s.counting} disabled={readOnly} onChange={(e) => set('counting', e.target.value)}>
-                  <option value="calendar">Every day</option><option value="business">Working days (skip Saturday and Sunday)</option>
-                </select>
-              </label>
-            </div>
-            <div className="f" style={{ marginBottom: 12 }}>
-              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>Split the days</div>
-              <span className="op-seg" role="group" aria-label="Split the days">
-                <button type="button" aria-pressed={s.split === 'auto'} disabled={readOnly} onClick={() => switchSplit('auto')}>Evenly between steps</button>
-                <button type="button" aria-pressed={s.split === 'custom'} disabled={readOnly} onClick={() => switchSplit('custom')}>I'll set each step</button>
-              </span>
-            </div>
-            <table className="op-table">
-              <thead><tr><th style={{ width: 24 }}>#</th><th>Step name</th><th style={{ width: 90 }}>Days</th><th /></tr></thead>
-              <tbody>
-                {s.steps.map((st, i) => (
-                  <tr key={i}>
-                    <td>{i + 1}</td>
-                    <td><input type="text" maxLength={40} value={st.name} disabled={readOnly} onChange={(e) => setStep(i, 'name', e.target.value)} aria-label={`Step ${i + 1} name`} />{err(`steps.${i}.name`)}</td>
-                    <td>{s.split === 'custom'
-                      ? <input type="number" min={1} max={365} value={st.days} disabled={readOnly} onChange={(e) => setStep(i, 'days', Math.max(1, Number(e.target.value) || 1))} aria-label={`Step ${i + 1} days`} />
-                      : <span className="op-pill">{days[i]}</span>}</td>
-                    <td>{!readOnly && s.steps.length > 1 && <s-button variant="tertiary" tone="critical" onClick={() => set('steps', s.steps.filter((_, j) => j !== i))}>Remove</s-button>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {err('steps')}
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10 }}>
-              {!readOnly && s.steps.length < 10 && <s-button onClick={() => set('steps', [...s.steps, { name: '', days: 2 }])}>Add step</s-button>}
-              <span className="op-hint" style={{ margin: 0 }}>{s.split === 'auto' ? `${s.total_days} days ÷ ${s.steps.length} steps. Extra days go to the first steps.` : `Steps add up to ${total} days.`}</span>
-            </div>
-            <div className="op-note" style={{ marginTop: 14 }}><b>Fulfilled or shipped means all done.</b> As soon as an order is fulfilled in Shopify (or shipped or delivered), every step shows ✓, the bar is full and the shipped text shows, whatever the dates say.</div>
+      <div className="op-stack">
+        <s-section>
+          <div className="op-status">
+            <label><input type="checkbox" checked={s.active} disabled={readOnly} onChange={(e) => set('active', e.target.checked)} /> Show the tracker on customers' order pages</label>
+            <s-badge tone={settings.active ? 'success' : 'neutral'}>{settings.active ? 'On' : 'Off'}</s-badge>
+          </div>
+          <p className="op-hint" style={{ marginTop: 8 }}>One tracker for your store, shown on every order's page in customer accounts and worked out from that order's date. In Shopify's customer accounts editor, add the Growvia block to the Order status page and choose block type <b>Order progress</b>.</p>
+        </s-section>
+
+        <div className="op-grid">
+          <div className="op-stack">
+            <s-section heading="Days and steps">
+              <div className="op-stack">
+                <div className="op-fields">
+                  <label className="op-field">Days from order to shipping
+                    <input className="op-in" type="number" min={1} max={365} value={total} disabled={readOnly || s.split === 'custom'} onChange={(e) => set('total_days', Math.max(1, Number(e.target.value) || 1))} />
+                    {s.split === 'custom' && <small>The steps' days added up.</small>}
+                    {err('total_days')}
+                  </label>
+                  <label className="op-field">Count
+                    <select className="op-in" value={s.counting} disabled={readOnly} onChange={(e) => set('counting', e.target.value)}>
+                      <option value="calendar">Every day</option><option value="business">Working days (Mon–Fri)</option>
+                    </select>
+                  </label>
+                  <div className="op-field">Split the days
+                    <span className="op-seg" role="group" aria-label="Split the days">
+                      <button type="button" aria-pressed={s.split === 'auto'} disabled={readOnly} onClick={() => switchSplit('auto')}>Evenly</button>
+                      <button type="button" aria-pressed={s.split === 'custom'} disabled={readOnly} onClick={() => switchSplit('custom')}>Per step</button>
+                    </span>
+                  </div>
+                </div>
+
+                <div className="op-steps">
+                  <div className="op-steprow head"><span /><span>Step name</span><span>Days</span><span /></div>
+                  {s.steps.map((st, i) => (
+                    <div className="op-steprow" key={i}>
+                      <span className="op-num">{i + 1}</span>
+                      <div><input className="op-in" type="text" maxLength={40} value={st.name} placeholder="Step name" disabled={readOnly} onChange={(e) => setStep(i, 'name', e.target.value)} aria-label={`Step ${i + 1} name`} />{err(`steps.${i}.name`)}</div>
+                      {s.split === 'custom'
+                        ? <input className="op-in" type="number" min={1} max={365} value={st.days} disabled={readOnly} onChange={(e) => setStep(i, 'days', Math.max(1, Number(e.target.value) || 1))} aria-label={`Step ${i + 1} days`} />
+                        : <span className="op-pill">{days[i]} {days[i] === 1 ? 'day' : 'days'}</span>}
+                      <span>{!readOnly && s.steps.length > 1 && <s-button variant="tertiary" tone="critical" onClick={() => set('steps', s.steps.filter((_, j) => j !== i))}>Remove</s-button>}</span>
+                    </div>
+                  ))}
+                  {err('steps')}
+                </div>
+                <div className="op-foot">
+                  {!readOnly && s.steps.length < 10 && <s-button onClick={() => set('steps', [...s.steps, { name: '', days: 2 }])}>Add step</s-button>}
+                  <span className="op-hint">{s.split === 'auto' ? `${s.total_days} days split between ${s.steps.length} steps. Extra days go to the first steps.` : `The steps add up to ${total} days.`}</span>
+                </div>
+                <div className="op-note"><b>Fulfilled or shipped means all done.</b> As soon as an order is fulfilled in Shopify (or shipped or delivered), every step shows ✓, the bar is full and the shipped text shows, whatever the dates say.</div>
+              </div>
+            </s-section>
+
+            <s-section heading="Text and what to show">
+              <p className="op-hint">Untick to hide a part. In the text, {'{date}'} is a date, {'{step}'} the current step, {'{next}'} the next step, {'{n}'} and {'{total}'} the step number and count.</p>
+              {GROUPS.map(([heading, keys]) => (
+                <div key={heading} style={{ marginTop: 12 }}>
+                  <p className="op-group">{heading}</p>
+                  {keys.map((k) => {
+                    const l = s.labels[k];
+                    const hasText = l.text !== null && l.text !== undefined;
+                    return (
+                      <div key={k} className={`op-label ${l.show ? '' : 'off'}`}>
+                        <input type="checkbox" checked={l.show} disabled={readOnly} onChange={(e) => setLabel(k, 'show', e.target.checked)} aria-label={`Show ${labelNames[k]}`} id={`op-l-${k}`} />
+                        <label htmlFor={`op-l-${k}`}><b>{labelNames[k]}</b></label>
+                        {hasText ? (LONG.includes(k)
+                          ? <textarea className="op-in" rows={2} maxLength={200} value={l.text} disabled={readOnly || !l.show} onChange={(e) => setLabel(k, 'text', e.target.value)} aria-label={`${labelNames[k]} text`} />
+                          : <input className="op-in" type="text" maxLength={200} value={l.text} disabled={readOnly || !l.show} onChange={(e) => setLabel(k, 'text', e.target.value)} aria-label={`${labelNames[k]} text`} />)
+                          : <span className="op-dash">No text: show or hide only</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </s-section>
+            {!readOnly && <div><s-button variant="primary" onClick={save}>Save</s-button></div>}
           </div>
 
-          <div className="op-card">
-            <h2>Text and what to show</h2>
-            <p className="op-hint">Change any text, or hide any part. In the text, {'{date}'} is a date, {'{step}'} the current step, {'{next}'} the next step, {'{n}'} and {'{total}'} the step number and count.</p>
-            <table className="op-table">
-              <thead><tr><th style={{ width: 48 }}>Show</th><th style={{ width: 170 }}>Part</th><th>Text</th></tr></thead>
-              <tbody>
-                {Object.entries(labelNames).map(([k, name]) => (
-                  <tr key={k}>
-                    <td><input type="checkbox" checked={s.labels[k].show} disabled={readOnly} onChange={(e) => setLabel(k, 'show', e.target.checked)} aria-label={`Show ${name}`} /></td>
-                    <td>{name}</td>
-                    <td>{s.labels[k].text === null || s.labels[k].text === undefined ? <span className="op-hint">—</span>
-                      : <input type="text" maxLength={200} value={s.labels[k].text} disabled={readOnly} onChange={(e) => setLabel(k, 'text', e.target.value)} aria-label={`${name} text`} />}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div style={{ position: 'sticky', top: 12 }}>
-          <div className="op-card">
-            <h2>Preview</h2>
-            <div className="op-today">
-              Order placed <input type="date" value={placed} onChange={(e) => setPlaced(e.target.value)} aria-label="Sample order date" />
-              · today <input type="date" value={today} onChange={(e) => setToday(e.target.value)} aria-label="Pretend today is" />
-              <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Order status">
-                <option value="open">Not fulfilled</option><option value="fulfilled">Fulfilled</option><option value="shipped">Shipped</option><option value="delivered">Delivered</option>
-              </select>
-            </div>
-            <Preview s={{ ...s, total_days: total }} placed={placed} today={today} status={status} />
-            <p className="op-hint" style={{ marginTop: 10 }}>Shown on the order page in customer accounts, in Shopify's own style and colours.</p>
+          <div className="op-side">
+            <s-section heading="Preview">
+              <div className="op-stack">
+                <div className="op-controls">
+                  <label className="op-field">Order placed<input className="op-in" type="date" value={placed} onChange={(e) => setPlaced(e.target.value)} /></label>
+                  <label className="op-field">Today is<input className="op-in" type="date" value={today} onChange={(e) => setToday(e.target.value)} /></label>
+                  <label className="op-field">Order status
+                    <select className="op-in" value={status} onChange={(e) => setStatus(e.target.value)}>
+                      <option value="open">Not fulfilled</option><option value="fulfilled">Fulfilled</option><option value="shipped">Shipped</option><option value="delivered">Delivered</option>
+                    </select>
+                  </label>
+                </div>
+                <Preview s={{ ...s, total_days: total }} placed={placed} today={today} status={status} />
+                <p className="op-hint">Customers see it in Shopify's own style and colours.</p>
+              </div>
+            </s-section>
           </div>
         </div>
       </div>
     </Page>
   );
 }
+

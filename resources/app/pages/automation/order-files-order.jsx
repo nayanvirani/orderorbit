@@ -47,6 +47,7 @@ export default function OrderFilesOrder({ order, lines, types, pending, emailOn,
         ? <s-button slot="primary-action" variant="primary" onClick={() => notify(true)}>Email the customer</s-button>
         : null)}>
       <style>{FILES_CSS + CSS}</style>
+      <div className="of-page">
       <p className="of-hint">
         Ordered {date(order.created_at)}{order.fulfillment ? ` · ${order.fulfillment.toLowerCase().replace(/_/g, ' ')}` : ''}{order.cancelled ? ' · cancelled' : ''}
         {order.notified_at ? ` · customer last emailed ${ago(order.notified_at)}` : ''}
@@ -61,7 +62,7 @@ export default function OrderFilesOrder({ order, lines, types, pending, emailOn,
         </s-banner>
       )}
 
-      <div className="of-card">
+      <s-section>
         {lines.map((l) => {
           const extra = l.files.filter((f) => !types.some((t) => t.id === f.type_id));
           return (
@@ -99,8 +100,9 @@ export default function OrderFilesOrder({ order, lines, types, pending, emailOn,
             </div>
           );
         })}
-      </div>
+      </s-section>
       <p className="of-hint">PDF and images up to {maxMb} MB. Files show to this order's customer only: signed in on their order page, or as a guest after a code sent to the order's email.</p>
+      </div>
     </Page>
   );
 }
