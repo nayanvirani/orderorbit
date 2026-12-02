@@ -67,9 +67,16 @@ class OrderFiles
                 }
               }
             }
-            GQL, ['q' => 'name:'.$key]);
-        foreach ((array) ($data['orders']['nodes'] ?? []) as $o) {
-            if (OrderFileOrder::nameKey((string) ($o['name'] ?? '')) === $key) {
+            GQL, ['q' => 'name:"#'.$key.'" OR name:"'.$key.'" OR name:'.$key]);
+        $nodes = (array) ($data['orders']['nodes'] ?? []);
+        // The typed number, or the order's number without the store's prefix ("1042" for "#VP1042").
+        $match = fn (array $o) => OrderFileOrder::nameKey((string) ($o['name'] ?? '')) === $key
+            || (ctype_digit($key) && preg_replace('/\D+/', '', (string) ($o['name'] ?? '')) === $key);
+        if (! array_filter($nodes, $match)) {
+            \Illuminate\Support\Facades\Log::channel('stderr')->info('order files: order not found', ['store' => $store->id, 'looked_for' => $key, 'shopify_returned' => array_column($nodes, 'name')]);
+        }
+        foreach ($nodes as $o) {
+            if ($match($o)) {
                 return [
                     'id' => $this->numeric($o['id']), 'name' => (string) $o['name'], 'email' => $o['email'] ?? null,
                     'customer_id' => isset($o['customer']['id']) ? $this->numeric($o['customer']['id']) : null,

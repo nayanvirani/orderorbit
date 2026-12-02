@@ -135,6 +135,7 @@ class OrderPageController extends Controller
             $order = $service->findOrder($store, $name);
         } catch (\Throwable $e) {
             report($e);
+            \Illuminate\Support\Facades\Log::channel('stderr')->warning('order files: Shopify order lookup failed', ['store' => $store->id, 'error' => mb_substr($e->getMessage(), 0, 500)]);
             $order = null;
         }
         if (! $order) {
