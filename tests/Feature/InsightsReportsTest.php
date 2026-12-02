@@ -227,12 +227,11 @@ class InsightsReportsTest extends TestCase
         // An order an older pixel recorded without a visit.
         \App\Models\AnalyticsEvent::create(['store_id' => $this->store->id, 'event' => 'order', 'name' => 'checkout_completed', 'visitor_id' => 'old', 'customer_id' => '700',
             'order_ref' => 'gid://shopify/Order/1', 'value' => 50, 'occurred_at' => now()->subDay()]);
-        DB::table('analytics_sessions')->delete();
-        $until = (int) DB::table('analytics_events')->max('id');
-        DB::table('platform_settings')->updateOrInsert(['key' => 'insights_backfill'], ['value' => json_encode(['until' => $until, 'done' => 0])]);
-        do {
-            $this->artisan('orderorbit:insights-backfill', ['--batch' => 1000])->assertSuccessful();
-        } while (json_decode(DB::table('platform_settings')->where('key', 'insights_backfill')->value('value'), true)['done'] < $until);
+        // Half-built visits from a run that stopped are replaced, not added to.
+        DB::table('analytics_sessions')->where('session_id', 's2')->update(['pageviews' => 99]);
+        DB::table('platform_settings')->updateOrInsert(['key' => 'insights_backfill'], ['value' => json_encode(['until' => (int) DB::table('analytics_events')->max('id')]), 'created_at' => now()]);
+        $this->artisan('orderorbit:insights-backfill')->assertSuccessful();
+        $this->assertNotNull(json_decode(DB::table('platform_settings')->where('key', 'insights_backfill')->value('value'), true)['finished'] ?? null);
         $this->artisan('orderorbit:insights-backfill')->assertSuccessful(); // done: nothing more
 
         $this->assertSame(4, DB::table('analytics_sessions')->count());

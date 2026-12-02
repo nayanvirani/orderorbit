@@ -81,20 +81,84 @@ class Sessions
         ]);
     }
 
-    /** Builds the visits of every store (or one) from their recorded events. */
-    public static function rebuild(?int $storeId = null, ?int $fromId = null, ?int $untilId = null): void
+    /**
+     * Builds visits from events recorded before visits existed (started by the cutoff), a batch of
+     * sessions at a time, with grouped queries. Each batch replaces the visits it builds, so a run
+     * that stops halfway can simply run again. Returns the cursor to continue from, or null when done.
+     */
+    public static function backfill(Carbon $cutoff, ?string $cursor, int $limit = 2000): ?string
     {
-        $query = DB::table('analytics_events')->where(fn ($q) => $q->whereNotNull('session_id')->orWhere('event', 'order'))->where('event', '!=', 'attributed')
-            ->when($storeId, fn ($q) => $q->where('store_id', $storeId))
-            ->when($fromId, fn ($q) => $q->where('id', '>', $fromId))
-            ->when($untilId, fn ($q) => $q->where('id', '<=', $untilId));
-        $query->orderBy('id')->chunk(2000, function ($events) {
-            foreach ($events as $e) {
-                if ($e->event !== 'line') {
-                    self::touch((array) $e);
-                }
+        $keys = DB::table('analytics_events')->whereNotNull('session_id')->where('occurred_at', '<=', $cutoff)
+            ->when($cursor !== null, fn ($q) => $q->where('session_id', '>', $cursor))
+            ->select('session_id')->distinct()->orderBy('session_id')->limit($limit)->pluck('session_id');
+        if ($keys->isEmpty()) {
+            self::backfillOrders($cutoff);
+
+            return null;
+        }
+        $rows = DB::table('analytics_events')->whereIn('session_id', $keys->all())->whereNotIn('event', ['line', 'attributed'])
+            ->selectRaw("store_id, session_id, max(visitor_id) as visitor_id, max(customer_id) as customer_id, min(occurred_at) as started_at, max(occurred_at) as last_at,
+                sum(case when name = 'page_viewed' then 1 else 0 end) as pageviews, count(*) as events,
+                sum(case when event = 'order' then 1 else 0 end) as orders, coalesce(sum(case when event = 'order' then value else 0 end), 0) as revenue,
+                max(source) as source, max(medium) as medium, max(campaign) as campaign, max(device) as device, max(country) as country, max(channel) as channel,
+                min(path) as path")
+            ->groupBy('store_id', 'session_id')->get();
+        DB::transaction(function () use ($rows, $keys) {
+            DB::table('analytics_sessions')->whereIn('session_id', $keys->all())->delete();
+            foreach ($rows->chunk(200) as $chunk) {
+                DB::table('analytics_sessions')->insert($chunk->map(function ($r) {
+                    $duration = (int) Carbon::parse($r->started_at)->diffInSeconds(Carbon::parse($r->last_at), true);
+
+                    return [
+                        'store_id' => $r->store_id, 'session_id' => $r->session_id, 'visitor_id' => $r->visitor_id, 'customer_id' => $r->customer_id,
+                        'started_at' => $r->started_at, 'last_at' => $r->last_at, 'duration' => $duration,
+                        'landing_path' => $r->path, 'exit_path' => null,
+                        'channel' => $r->channel ?: Channels::of($r->source, $r->medium),
+                        'source' => $r->source, 'medium' => $r->medium, 'campaign' => $r->campaign, 'device' => $r->device, 'country' => $r->country,
+                        'pageviews' => (int) $r->pageviews, 'events' => (int) $r->events, 'orders' => (int) $r->orders, 'revenue' => round((float) $r->revenue, 2),
+                        'engaged' => (int) $r->orders > 0 || (int) $r->pageviews >= 2 || $duration >= self::ENGAGED_SECONDS,
+                        'is_new' => false,
+                    ];
+                })->values()->all());
             }
         });
+
+        return (string) $keys->last();
+    }
+
+    /** Orders recorded without a visit (older tracking) get one of their own. */
+    private static function backfillOrders(Carbon $cutoff): void
+    {
+        DB::table('analytics_events')->where('event', 'order')->whereNull('session_id')->whereNotNull('visitor_id')->whereNotNull('order_ref')
+            ->where('occurred_at', '<=', $cutoff)->orderBy('id')->chunk(500, function ($orders) {
+                DB::table('analytics_sessions')->insertOrIgnore($orders->map(fn ($o) => [
+                    'store_id' => $o->store_id, 'session_id' => 'order-'.substr(md5((string) $o->order_ref), 0, 20), 'visitor_id' => $o->visitor_id,
+                    'customer_id' => $o->customer_id, 'started_at' => $o->occurred_at, 'last_at' => $o->occurred_at, 'duration' => 0,
+                    'channel' => $o->channel ?: Channels::of($o->source, $o->medium), 'source' => $o->source, 'medium' => $o->medium, 'campaign' => $o->campaign,
+                    'device' => $o->device, 'country' => $o->country, 'pageviews' => 0, 'events' => 1, 'orders' => 1, 'revenue' => round((float) $o->value, 2),
+                    'engaged' => true, 'is_new' => false,
+                ])->all());
+            });
+    }
+
+    /** Marks each visitor's first visit as new (after a backfill). */
+    public static function markNew(): void
+    {
+        DB::table('analytics_sessions')->whereNotNull('visitor_id')->update(['is_new' => false]);
+        DB::statement('update analytics_sessions set is_new = true where id in (select min(s.id) from analytics_sessions s
+            where s.visitor_id is not null and s.started_at = (select min(t.started_at) from analytics_sessions t where t.store_id = s.store_id and t.visitor_id = s.visitor_id)
+            group by s.store_id, s.visitor_id)');
+    }
+
+    /** Builds every visit again from the recorded events (tests and repairs). */
+    public static function rebuild(): void
+    {
+        $cursor = null;
+        DB::table('analytics_sessions')->delete();
+        do {
+            $cursor = self::backfill(now()->addMinute(), $cursor);
+        } while ($cursor !== null);
+        self::markNew();
     }
 
     /** Browser and system from a user agent; nothing else of it is kept. */
