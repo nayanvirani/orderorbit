@@ -86,7 +86,9 @@ export default function OrderFiles({ types, settings, orders, guestUrl, download
             <p style={{ margin: 0 }}><b>Downloads:</b> each link works for 5 minutes. Every download is counted. Removing a file stops it at once.</p>
           </div>
           <p className="of-hint" style={{ margin: '12px 0 6px' }}>"Find your documents" page for guests. Link to it from your store, for example in the footer or the order confirmation email:</p>
-          <div className="of-copy"><code>{guestUrl}</code><s-button onClick={copy}>Copy</s-button></div>
+          {settings.guest
+            ? <div className="of-copy"><code>{guestUrl}</code><s-button onClick={copy}>Copy</s-button></div>
+            : <s-banner tone="warning">The guest page is off, so this link shows "page not found". Turn on "Let guests find their documents" in Settings and text below, then save.</s-banner>}
         </s-section>
       </div>
 
