@@ -2,7 +2,7 @@
 // with what happened, how they found you, what they looked at and what Growvia did.
 import { useState } from 'react';
 import { money } from '../../components/ui.jsx';
-import { appUrl, route } from '../../router.jsx';
+import { appUrl, route, useShared } from '../../router.jsx';
 import { InsightsPage, fmt } from './_shell.jsx';
 
 const ICON = { order: '$', automation: '⚙', offer: '★', page: '·', product: '◆', search: '⌕', cart: '🛒' };
@@ -32,6 +32,7 @@ const CSS = `
 `;
 
 export default function Journey(props) {
+  const { adminUrl } = useShared();
   const { journey: j, experiences, currency: storeCurrency } = props;
   const f = j.facts;
   const currency = f.currency || storeCurrency;
@@ -62,7 +63,7 @@ export default function Journey(props) {
               <b style={{ fontSize: 16 }}>{name}</b>{repeat && <span className="in-tag">Repeat</span>}{f.orders === 0 && <span className="in-tag">Hasn't ordered</span>}
               <div className="in-muted in-small">
                 {[j.customer && j.name ? `Customer ${j.customer}` : null, f.country, f.devices.join(' and '), j.visitors.length > 1 ? `${j.visitors.length} browsers` : null].filter(Boolean).join(' · ')}
-                {j.customer && <> · <s-link href={`shopify://admin/customers/${j.customer}`} target="_top">Open in Shopify</s-link></>}
+                {j.customer && <> · <s-link href={`${adminUrl}/customers/${j.customer}`} target="_top">Open in Shopify</s-link></>}
               </div>
             </div>
           </div>

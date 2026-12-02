@@ -1,5 +1,5 @@
 import { KeyValue, money, Page } from '../../components/ui.jsx';
-import { appUrl, route } from '../../router.jsx';
+import { appUrl, route, useShared } from '../../router.jsx';
 import AnalyticsNav from './_nav.jsx';
 
 const ICONS = { purchase: '●', automation: '⚙', experience: '★', cart: '🛒', browse: '·' };
@@ -7,6 +7,7 @@ const utc = (v, opts) => (v ? new Date(v).toLocaleString('en-US', { timeZone: 'U
 const dayTime = (v) => utc(v, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export default function Journey(props) {
+  const { adminUrl } = useShared();
   const { journey: j, visitor, experiences, pageTypes } = props;
   const m = (v) => money(v, j.currency);
   return (
@@ -19,7 +20,7 @@ export default function Journey(props) {
           ['Revenue', m(j.revenue)],
           ['Sessions', j.sessions.filter((s) => !s.automation).length],
           j.visitors.length > 1 && ['Devices or browsers', j.visitors.length],
-          j.customer && ['Customer', <s-link href={`shopify://admin/customers/${j.customer}`} target="_top">Open in Shopify</s-link>],
+          j.customer && ['Customer', <s-link href={`${adminUrl}/customers/${j.customer}`} target="_top">Open in Shopify</s-link>],
         ]} />
       </s-section>
 
