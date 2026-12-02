@@ -69,12 +69,18 @@ class ProgressImage
         return $layout === 'column' ? self::column($plan, $color, $bar, $dates) : self::row($plan, $color, $bar, $dates);
     }
 
+    /** Width and height of the wide picture (the block reserves exactly this shape). */
+    public static function rowSize(bool $bar, bool $dates): array
+    {
+        return [720, ($bar ? 64 : 12) + 118 + ($dates ? 40 : 0)];
+    }
+
     private static function row(array $plan, string $color, bool $bar, bool $dates): string
     {
+        // 720 wide with large text: still readable when a phone shows it about 330 wide.
         $n = count($plan['steps']);
-        $w = 1040;
+        [$w, $h] = self::rowSize($bar, $dates);
         $top = $bar ? 64 : 12;
-        $h = $top + 114 + ($dates ? 38 : 0);
         [$img, $c] = self::canvas($w, $h, $color);
         $s = self::SS;
         if ($bar) {
@@ -92,10 +98,10 @@ class ProgressImage
         foreach ($plan['steps'] as $i => $step) {
             $x = $col * $i + $col / 2;
             self::dot($img, $c, $x, $cy, $step['state'], $i + 1);
-            $size = $n > 5 ? 19 : 22;
-            self::text($img, self::fit($step['name'], $size, true, $col - 16), $size, $x, $cy + 72, $step['state'] === 'now' ? $c['accent'] : ($step['state'] === 'next' ? $c['ink'] : $c['ink']), true, 'center');
+            $size = $n > 4 ? 19 : 22;
+            self::text($img, self::fit($step['name'], $size, true, $col - 10), $size, $x, $cy + 74, $step['state'] === 'now' ? $c['accent'] : ($step['state'] === 'next' ? $c['ink'] : $c['ink']), true, 'center');
             if ($dates) {
-                self::text($img, self::fit(self::range($step), 18, false, $col - 12), 18, $x, $cy + 108, $c['muted'], false, 'center');
+                self::text($img, self::fit(self::range($step), $n > 4 ? 16 : 18, false, $col - 6), $n > 4 ? 16 : 18, $x, $cy + 112, $c['muted'], false, 'center');
             }
         }
 
@@ -225,7 +231,11 @@ class ProgressImage
 
     private static function range(array $step): string
     {
-        return $step['from']->isSameDay($step['to']) ? $step['to']->format('j M') : $step['from']->format('j M').' – '.$step['to']->format('j M');
+        if ($step['from']->isSameDay($step['to'])) {
+            return $step['to']->format('j M');
+        }
+
+        return $step['from']->isSameMonth($step['to']) ? $step['from']->format('j').'–'.$step['to']->format('j M') : $step['from']->format('j M').'–'.$step['to']->format('j M');
     }
 
     private static function font(bool $bold): string

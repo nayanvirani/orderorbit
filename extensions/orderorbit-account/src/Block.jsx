@@ -142,16 +142,9 @@ function OrderProgress({ config, order }) {
           </s-stack>
         ) : null}
         {config.image ? (
-          // The bar and steps as drawn in the design (store colour): wide, or stacked on narrow screens.
-          // Container sizes only apply inside s-query-container; without it both pictures show.
-          <s-query-container>
-            <s-box display="@container (inline-size < 440px) none, auto">
-              <s-image src={progressImage(config.image, order, plan, 'row')} alt={describe(plan)} inlineSize="fill" loading="eager" />
-            </s-box>
-            <s-box display="@container (inline-size < 440px) auto, none">
-              <s-image src={progressImage(config.image, order, plan, 'column')} alt={describe(plan)} inlineSize="fill" loading="eager" />
-            </s-box>
-          </s-query-container>
+          // The bar and steps as drawn in the design, in the store's colour. One picture that stays
+          // readable on phones; the box takes the picture's exact shape.
+          <s-image src={progressImage(config.image, order, plan, 'row')} alt={describe(plan)} inlineSize="fill" aspectRatio={config.ratio || 4} objectFit="contain" loading="eager" />
         ) : (
           <>
             {on('bar') ? <s-progress value={plan.pct} max={100} accessibilityLabel={`${plan.pct}%`} /> : null}
