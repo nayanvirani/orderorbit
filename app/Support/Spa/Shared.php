@@ -172,6 +172,10 @@ class Shared
         // Keep the store's other analytics pages (Morning Brief, Sales…) under "More".
         $more = array_values(array_filter($old, fn ($i) => ! in_array($i[2], ['app.analytics.events', 'app.analytics.funnels', 'app.analytics.revenue', 'app.analytics.journeys'], true)
             && (! isset($i[5]) || $user?->can($i[5])) && (! isset($i[6]) || \App\Support\Features::enabled($i[6], $store))));
+        // One "Sales": the store's Sales insights page when it's on (it goes in the Sales group), else the Sales report.
+        $salesPage = collect($more)->first(fn ($i) => $i[2] === 'app.insights.sales');
+        $more = array_values(array_filter($more, fn ($i) => $i[2] !== 'app.insights.sales'));
+        $sales = $salesPage ? $item('Sales', 'tag', 'app.insights.sales', [], $salesPage[4]) : $r('Sales', 'tag', 'sales');
 
         return ['section' => 'analytics', 'label' => $label, 'groups' => array_values(array_filter([
             ['heading' => 'Reports', 'items' => [
@@ -187,7 +191,7 @@ class Shared
             ['heading' => 'Sales', 'items' => [
                 $r('Product performance', 'package', 'products'),
                 $item('Shopping and checkout', 'bag', 'app.insights.checkout', [], $is('app.insights.checkout')),
-                $r('Sales', 'tag', 'sales'),
+                $sales,
             ]],
             ['heading' => 'Audience', 'items' => [
                 $r('Countries', 'store', 'geo'), $r('Devices', 'split', 'tech'), $r('New and returning', 'users', 'loyalty'),

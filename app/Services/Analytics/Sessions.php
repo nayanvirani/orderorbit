@@ -23,6 +23,10 @@ class Sessions
      */
     public static function touch(array $event, array $client = []): void
     {
+        // An order recorded without a visit (older tracking) still gets one, so the buyer shows.
+        if (empty($event['session_id']) && ($event['event'] ?? null) === 'order' && ! empty($event['visitor_id']) && ! empty($event['order_ref'])) {
+            $event['session_id'] = 'order-'.substr(md5((string) $event['order_ref']), 0, 20);
+        }
         if (empty($event['session_id']) || empty($event['store_id'])) {
             return;
         }
@@ -80,7 +84,7 @@ class Sessions
     /** Builds the visits of every store (or one) from their recorded events. */
     public static function rebuild(?int $storeId = null, ?int $fromId = null, ?int $untilId = null): void
     {
-        $query = DB::table('analytics_events')->whereNotNull('session_id')->where('event', '!=', 'attributed')
+        $query = DB::table('analytics_events')->where(fn ($q) => $q->whereNotNull('session_id')->orWhere('event', 'order'))->where('event', '!=', 'attributed')
             ->when($storeId, fn ($q) => $q->where('store_id', $storeId))
             ->when($fromId, fn ($q) => $q->where('id', '>', $fromId))
             ->when($untilId, fn ($q) => $q->where('id', '<=', $untilId));

@@ -213,6 +213,8 @@ class InsightsReportsTest extends TestCase
         FeatureFlag::where('key', 'insights_reports')->update(['mode' => 'off']);
         Features::forget();
         $this->page('/app/insights/analytics', $this->owner)->assertNotFound();
+        FeatureFlag::where('key', 'insights_reports')->update(['mode' => 'all']);
+        Features::forget();
 
         \App\Services\Analytics\Journeys::forget($this->store, '501');
         $this->assertFalse(DB::table('analytics_sessions')->where('visitor_id', 'priya')->exists());
@@ -222,6 +224,9 @@ class InsightsReportsTest extends TestCase
     public function test_visits_are_built_in_batches_from_events_recorded_before_them(): void
     {
         $this->shop();
+        // An order an older pixel recorded without a visit.
+        \App\Models\AnalyticsEvent::create(['store_id' => $this->store->id, 'event' => 'order', 'name' => 'checkout_completed', 'visitor_id' => 'old', 'customer_id' => '700',
+            'order_ref' => 'gid://shopify/Order/1', 'value' => 50, 'occurred_at' => now()->subDay()]);
         DB::table('analytics_sessions')->delete();
         $until = (int) DB::table('analytics_events')->max('id');
         DB::table('platform_settings')->updateOrInsert(['key' => 'insights_backfill'], ['value' => json_encode(['until' => $until, 'done' => 0])]);
@@ -230,7 +235,9 @@ class InsightsReportsTest extends TestCase
         } while (json_decode(DB::table('platform_settings')->where('key', 'insights_backfill')->value('value'), true)['done'] < $until);
         $this->artisan('orderorbit:insights-backfill')->assertSuccessful(); // done: nothing more
 
-        $this->assertSame(3, DB::table('analytics_sessions')->count());
+        $this->assertSame(4, DB::table('analytics_sessions')->count());
+        $this->assertSame(1, (int) DB::table('analytics_sessions')->where('visitor_id', 'old')->value('orders'), 'The order without a visit gets one');
+        $this->page('/app/insights/analytics/journeys', $this->owner)->assertOk()->assertJsonPath('props.summary.now.buyers', 2);
         $this->assertSame(1040.0, (float) DB::table('analytics_sessions')->where('session_id', 's2')->value('revenue'));
         $this->assertSame(2, (int) DB::table('analytics_sessions')->where('session_id', 's2')->value('pageviews'), 'Counted once');
     }
