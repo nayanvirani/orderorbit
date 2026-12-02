@@ -22,7 +22,7 @@ class SessionToken
     /**
      * @return array{iss: string, dest: string, aud: string, sub?: string, exp: int, nbf: int, iat: int, jti: string, sid?: string}
      */
-    public function decode(string $token): array
+    public function decode(string $token, bool $extension = false): array
     {
         $parts = explode('.', $token);
 
@@ -58,6 +58,11 @@ class SessionToken
 
         if (($claims['aud'] ?? null) !== $this->apiKey) {
             throw new InvalidSessionToken('Invalid audience.');
+        }
+
+        // UI extension tokens (customer accounts, checkout) carry the bare shop domain and no iss.
+        if ($extension && is_string($claims['dest'] ?? null) && ShopDomain::isValid($claims['dest'])) {
+            return $claims;
         }
 
         $destHost = parse_url($claims['dest'] ?? '', PHP_URL_HOST);

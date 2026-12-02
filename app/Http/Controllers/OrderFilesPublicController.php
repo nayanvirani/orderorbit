@@ -38,8 +38,10 @@ class OrderFilesPublicController extends Controller
     {
         $token = (string) Str::after((string) $request->header('Authorization'), 'Bearer ');
         try {
-            $claims = $tokens->decode($token);
-        } catch (InvalidSessionToken) {
+            $claims = $tokens->decode($token, extension: true);
+        } catch (InvalidSessionToken $e) {
+            file_put_contents('php://stderr', 'order files: account block token refused ('.$e->getMessage().")\n");
+
             return response()->json(['error' => 'token'], 401, self::CORS);
         }
         $shop = preg_replace('#^https?://#', '', (string) ($claims['dest'] ?? ''));

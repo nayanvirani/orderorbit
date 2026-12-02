@@ -91,7 +91,17 @@ class OrderProgressAndFilesTest extends TestCase
     private function customer(string $orderName = '#1042', string $customer = 'gid://shopify/Customer/77', ?string $token = null)
     {
         return $this->postJson('/api/order-files', ['order_id' => 'gid://shopify/Order/9001', 'order_name' => $orderName],
-            ['Authorization' => 'Bearer '.($token ?? $this->sessionToken($customer))]);
+            ['Authorization' => 'Bearer '.($token ?? $this->extensionToken($customer))]);
+    }
+
+    /** A token as customer account blocks send it: the bare shop domain in dest and no iss. */
+    private function extensionToken(string $sub): string
+    {
+        $claims = ['dest' => $this->shop, 'aud' => 'test-key', 'sub' => $sub, 'exp' => time() + 60, 'nbf' => time() - 1, 'iat' => time() - 1, 'jti' => uniqid()];
+        $encode = fn (array $data) => rtrim(strtr(base64_encode(json_encode($data)), '+/', '-_'), '=');
+        $input = $encode(['alg' => 'HS256', 'typ' => 'JWT']).'.'.$encode($claims);
+
+        return $input.'.'.rtrim(strtr(base64_encode(hash_hmac('sha256', $input, 'test-secret', true)), '+/', '-_'), '=');
     }
 
     public function test_the_tracker_saves_splits_the_days_and_is_published_for_customer_accounts(): void
