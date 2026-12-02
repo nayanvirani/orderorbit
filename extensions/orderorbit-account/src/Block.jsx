@@ -59,14 +59,21 @@ function OrderPageBlock({ kind }) {
       const payload = await loadPayload();
       const config = payload && (kind === 'order-progress' ? payload.order_progress : payload.order_files);
       const current = shopify.order && shopify.order.value && shopify.order.value.id;
-      if (!config || !current) return;
+      if (!config || !current) {
+        console.warn(`Growvia ${kind}: not shown`, !payload ? 'no Growvia settings published' : !config ? 'turned off in Growvia' : 'no order on this page');
+        return;
+      }
       let order = null;
       try {
         order = await loadOrder(current);
       } catch (e) {
+        console.warn(`Growvia ${kind}: the order could not be read`, e);
         return;
       }
-      if (!order) return;
+      if (!order) {
+        console.warn(`Growvia ${kind}: the order could not be read`);
+        return;
+      }
       if (kind === 'order-progress') {
         if (alive) setState({ config, order });
         return;
@@ -102,7 +109,10 @@ function describe(plan) {
 /** Order progress: the merchant's steps from the order's date to shipping, with today's step. */
 function OrderProgress({ config, order }) {
   const plan = progressPlan(config, order, new Date());
-  if (!plan) return null;
+  if (!plan) {
+    console.warn('Growvia order-progress: not shown', order.cancelledAt ? 'the order is cancelled' : 'no steps or no order date');
+    return null;
+  }
   const L = config.labels || {};
   const on = (k) => !L[k] || L[k].show !== false;
   const tx = (k, vars) => fill((L[k] && L[k].text) || '', vars || {});
