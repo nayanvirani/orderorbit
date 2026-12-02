@@ -59,9 +59,10 @@ class OrderFiles
         }
         $data = $this->api->graphql($store, <<<'GQL'
             query ($q: String!) {
+              shop { id }
               orders(first: 5, query: $q) {
                 nodes {
-                  id name email createdAt statusPageUrl cancelledAt displayFulfillmentStatus
+                  id name email createdAt cancelledAt displayFulfillmentStatus
                   customer { id }
                   lineItems(first: 100) { nodes { id title variantTitle quantity image { url } } }
                 }
@@ -80,7 +81,9 @@ class OrderFiles
                 return [
                     'id' => $this->numeric($o['id']), 'name' => (string) $o['name'], 'email' => $o['email'] ?? null,
                     'customer_id' => isset($o['customer']['id']) ? $this->numeric($o['customer']['id']) : null,
-                    'status_url' => $o['statusPageUrl'] ?? null, 'created_at' => $o['createdAt'] ?? null,
+                    // The order in the customer's account (the order status link needs access Growvia doesn't ask for).
+                    'status_url' => isset($data['shop']['id']) ? 'https://shopify.com/'.$this->numeric($data['shop']['id']).'/account/orders/'.$this->numeric($o['id']) : null,
+                    'created_at' => $o['createdAt'] ?? null,
                     'cancelled' => ! empty($o['cancelledAt']), 'fulfillment' => $o['displayFulfillmentStatus'] ?? null,
                     'lines' => array_map(fn ($l) => [
                         'id' => $this->numeric($l['id']), 'title' => mb_substr((string) $l['title'], 0, 255), 'variant' => $l['variantTitle'] ?? null,

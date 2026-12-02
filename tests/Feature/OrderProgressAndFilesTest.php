@@ -47,7 +47,7 @@ class OrderProgressAndFilesTest extends TestCase
             $q = (string) ($r['query'] ?? '');
 
             return Http::response(['data' => match (true) {
-                str_contains($q, 'orders(first') => ['orders' => ['nodes' => str_contains((string) json_encode($r['variables'] ?? []), '1042') ? [[
+                str_contains($q, 'orders(first') => ['shop' => ['id' => 'gid://shopify/Shop/555'], 'orders' => ['nodes' => str_contains((string) json_encode($r['variables'] ?? []), '1042') ? [[
                     'id' => 'gid://shopify/Order/9001', 'name' => '#1042', 'email' => 'Priya@Example.com', 'createdAt' => '2026-12-02T10:00:00Z',
                     'statusPageUrl' => 'https://shop.example/orders/abc', 'cancelledAt' => null, 'displayFulfillmentStatus' => 'UNFULFILLED',
                     'customer' => ['id' => 'gid://shopify/Customer/77'],
@@ -167,7 +167,7 @@ class OrderProgressAndFilesTest extends TestCase
         $this->assertSame(['priya@example.com'], $to);
         $this->assertSame('Your documents for order #1042 are ready', $subject);
         $this->assertStringContainsString('Warranty card for your Solitaire ring', $html);
-        $this->assertStringContainsString('https://shop.example/orders/abc', $html);
+        $this->assertStringContainsString('https://shopify.com/555/account/orders/9001', $html);
         $this->assertTrue(OrderFile::sole()->notified);
         $this->send("/app/automation/order-files/orders/{$order->id}/notify", ['email' => true], $owner)->assertOk();
         $this->assertCount(1, $this->sent, 'Only new files are emailed');
