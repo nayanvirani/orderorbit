@@ -39,3 +39,4 @@ Schedule::command('orderorbit:announcement-emails')->everyFiveMinutes()->without
 // Live chat (G43): email the team about chats nobody picked up, close answered chats that went quiet.
 Schedule::command('orderorbit:chat-sweep')->everyMinute()->withoutOverlapping(5);
 Schedule::command('orderorbit:geoip-update')->monthlyOn(4, '03:30')->withoutOverlapping(30); // website analytics countries
+Schedule::command('orderorbit:site-analytics-fill')->hourlyAt(25)->withoutOverlapping(50); // older website visits: channel and location

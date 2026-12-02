@@ -144,4 +144,12 @@ class WebsiteAnalyticsTest extends TestCase
         $this->visit('/about');
         $this->assertSame($before, DB::table('site_hits')->count(), 'Excluded IP');
     }
+
+    public function test_older_visits_get_their_channel_filled_in(): void
+    {
+        $id = DB::table('site_visitors')->insertGetId(['visitor_key' => 'old', 'first_seen_at' => now(), 'last_seen_at' => now()]);
+        DB::table('site_hits')->insert(['site_visitor_id' => $id, 'session_key' => 's', 'kind' => 'view', 'path' => '/', 'source' => 'google.com', 'medium' => 'organic', 'referrer' => 'https://www.google.com/', 'created_at' => now()]);
+        $this->artisan('orderorbit:site-analytics-fill')->assertSuccessful();
+        $this->assertSame('Organic Search', DB::table('site_hits')->value('channel'));
+    }
 }
