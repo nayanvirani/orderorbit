@@ -7,7 +7,7 @@ import '@shopify/ui-extensions/preact';
 import { createContext, render } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { applyTest, boxStyle, cartLink, choose, pickVersion, fill, link, pageFor, progressPlan, purchasedProducts, reviewLink, rewardTier, shipmentStep, totalSpent, activeOrders } from './logic.js';
-import { loadCustomer, loadDocuments, loadOrder, loadOrderFiles, loadPayload, loadProducts, track } from './data.js';
+import { loadCustomer, loadDocuments, loadOrder, loadOrderFiles, loadPayload, loadShipping, loadProducts, track } from './data.js';
 
 export default async () => {
   render(<Extension />, document.body);
@@ -63,17 +63,14 @@ function OrderPageBlock({ kind }) {
         console.warn(`Growvia ${kind}: not shown`, !payload ? 'no Growvia settings published' : !config ? 'turned off in Growvia' : 'no order on this page');
         return;
       }
-      // The order page gives the order's id, number, date and cancellation; shipping comes from the
-      // Customer Account API when Shopify allows it (without it the order counts as not shipped).
+      // The order page gives the order's id, number, date and cancellation; whether it has shipped
+      // (and its tracking link) comes from Growvia's server, which checks the order is this customer's.
       const base = shopify.order.value;
-      let order = { id: base.id, name: base.name, processedAt: base.processedAt, cancelledAt: base.cancelledAt || null };
-      try {
-        const more = await loadOrder(current);
-        if (more) order = { ...more, ...Object.fromEntries(Object.entries(order).filter(([, v]) => v != null)) };
-      } catch (e) {
-        console.warn(`Growvia ${kind}: shipping status not available`, e && e.message);
-      }
+      const order = { id: base.id, name: base.name, processedAt: base.processedAt, cancelledAt: base.cancelledAt || null };
       if (kind === 'order-progress') {
+        const ship = await loadShipping(config.status_api, current);
+        if (ship && ship.shipped) order.fulfillmentStatus = 'FULFILLED';
+        if (ship && ship.tracking) order.fulfillments = { nodes: [{ trackingInformation: [{ url: ship.tracking }] }] };
         if (alive) setState({ config, order });
         return;
       }

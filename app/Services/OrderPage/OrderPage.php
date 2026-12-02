@@ -102,6 +102,7 @@ class OrderPage
                     // The bar and steps as a picture in the store's colour (customer accounts can't draw them).
                     'image' => route('order-progress.image', ['shop' => OrderFiles::handle($store)]).'?v='.substr(md5(json_encode($p)), 0, 10),
                     'ratio' => round($w / $h, 4),
+                    'status_api' => route('order-progress.status'),
                     'counting' => $p['counting'],
                     'steps' => array_map(fn ($s, $d) => ['name' => (string) $s['name'], 'days' => $d], $p['steps'], $days),
                     'labels' => $p['labels'],

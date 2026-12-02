@@ -104,6 +104,22 @@ export function track(exp, event, extra) {
  * session token says who the customer is; the server checks the order is theirs, the email and the
  * order number. Download links work for a few minutes, so the list is asked for again before then.
  */
+/** Order progress: { shipped, tracking } for the signed-in customer's order, from Growvia's server. */
+export async function loadShipping(api, orderId) {
+  if (!api || !/^https:\/\//.test(api) || !orderId) return null;
+  try {
+    const token = await shopify.sessionToken.get();
+    const response = await fetch(api, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ order_id: orderId }),
+    });
+    return response.ok ? await response.json() : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 export async function loadOrderFiles(api, order) {
   if (!api || !/^https:\/\//.test(api) || !order) return null;
   try {

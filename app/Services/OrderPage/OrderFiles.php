@@ -377,6 +377,39 @@ class OrderFiles
         }
     }
 
+    /** Fulfillment states that mean the parcel has left (or is ready for pickup). */
+    public const SHIPPED = ['FULFILLED', 'MARKED_AS_FULFILLED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'ATTEMPTED_DELIVERY', 'DELIVERED', 'PICKED_UP', 'READY_FOR_PICKUP'];
+
+    /**
+     * Whether a signed-in customer's order has shipped, and its tracking link, read by Growvia's
+     * server (customer accounts would need an extra permission for it). Null when the order isn't
+     * this customer's. Cached 5 minutes.
+     */
+    public function shipping(Store $store, string $customerGid, string $orderGid): ?array
+    {
+        $customerId = $this->numeric($customerGid);
+        $orderId = $this->numeric($orderGid);
+        if ($customerId === '' || $orderId === '' || ! str_starts_with($customerGid, 'gid://shopify/Customer/')) {
+            return null;
+        }
+        $o = Cache::remember("order-progress:ship:{$store->id}:{$orderId}", 300, function () use ($store, $orderId) {
+            $data = $this->api->graphql($store, 'query ($id: ID!) { order(id: $id) {
+                customer { id } displayFulfillmentStatus
+                fulfillments(first: 10) { displayStatus trackingInfo(first: 1) { url } } } }', ['id' => 'gid://shopify/Order/'.$orderId]);
+
+            return $data['order'] ?? false;
+        });
+        if (! $o || $this->numeric((string) ($o['customer']['id'] ?? '')) !== $customerId) {
+            return null;
+        }
+        $fulfillments = $o['fulfillments'] ?? [];
+        $shipped = ($o['displayFulfillmentStatus'] ?? '') === 'FULFILLED'
+            || collect($fulfillments)->contains(fn ($f) => in_array($f['displayStatus'] ?? '', self::SHIPPED, true));
+        $tracking = collect($fulfillments)->map(fn ($f) => $f['trackingInfo'][0]['url'] ?? null)->first(fn ($u) => is_string($u) && str_starts_with($u, 'https://'));
+
+        return ['shipped' => $shipped, 'tracking' => $tracking];
+    }
+
     private function numeric(string $gid): string
     {
         return preg_match('/(\d+)$/', $gid, $m) ? $m[1] : '';

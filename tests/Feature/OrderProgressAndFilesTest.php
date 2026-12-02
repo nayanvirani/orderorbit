@@ -56,6 +56,8 @@ class OrderProgressAndFilesTest extends TestCase
                         ['id' => 'gid://shopify/LineItem/502', 'title' => 'Tennis bracelet', 'variantTitle' => null, 'quantity' => 1, 'image' => null],
                     ]],
                 ]] : []]],
+                str_contains($q, 'order(id') => ['order' => ['customer' => ['id' => 'gid://shopify/Customer/77'], 'displayFulfillmentStatus' => 'PARTIALLY_FULFILLED',
+                    'fulfillments' => [['displayStatus' => 'IN_TRANSIT', 'trackingInfo' => [['url' => 'https://track.example/1Z']]]]]],
                 str_contains($q, 'customer(id') => ['customer' => ['defaultEmailAddress' => ['emailAddress' => $this->customerEmail]]],
                 str_contains($q, 'currentAppInstallation') => ['currentAppInstallation' => ['id' => 'gid://shopify/AppInstallation/1'], 'shop' => ['id' => 'gid://shopify/Shop/1', 'primaryDomain' => ['url' => 'https://shop.example']]],
                 default => ['metafieldsSet' => ['userErrors' => []], 'metafieldDefinitionCreate' => ['userErrors' => []]],
@@ -145,6 +147,17 @@ class OrderProgressAndFilesTest extends TestCase
         Features::forget();
         $this->page('/app/automation/order-progress', $owner)->assertNotFound();
         $this->assertNull(OrderPage::accountPayload($store)['order_progress']);
+    }
+
+    public function test_the_tracker_reads_shipping_for_the_signed_in_customers_own_order_only(): void
+    {
+        $this->installedStore();
+        $status = fn (string $customer) => $this->postJson('/api/order-progress/status', ['order_id' => 'gid://shopify/Order/9001'],
+            ['Authorization' => 'Bearer '.$this->extensionToken($customer)]);
+        $status('gid://shopify/Customer/77')->assertOk()->assertExactJson(['shipped' => true, 'tracking' => 'https://track.example/1Z'])
+            ->assertHeader('Access-Control-Allow-Origin', '*');
+        $status('gid://shopify/Customer/78')->assertNotFound();
+        $this->postJson('/api/order-progress/status', ['order_id' => 'gid://shopify/Order/9001'], ['Authorization' => 'Bearer bad'])->assertUnauthorized();
     }
 
     public function test_files_belong_to_one_order_and_item_and_the_customer_is_emailed(): void

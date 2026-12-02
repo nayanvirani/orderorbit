@@ -65,6 +65,30 @@ class OrderFilesPublicController extends Controller
         return $order ? response()->json(['items' => $files->items($order, 'account')], 200, self::CORS) : $empty;
     }
 
+    /** Order progress: whether the signed-in customer's order has shipped (POST /api/order-progress/status). */
+    public function progressStatus(Request $request, SessionToken $tokens, OrderFiles $files): JsonResponse
+    {
+        try {
+            $claims = $tokens->decode((string) Str::after((string) $request->header('Authorization'), 'Bearer '), extension: true);
+        } catch (InvalidSessionToken) {
+            return response()->json(['error' => 'token'], 401, self::CORS);
+        }
+        $store = Store::where('shop_domain', preg_replace('#^https?://#', '', (string) ($claims['dest'] ?? '')))->first();
+        if (! $store?->isInstalled() || ! Features::enabled('order_progress', $store) || empty($claims['sub'])) {
+            return response()->json(['error' => 'unavailable'], 404, self::CORS);
+        }
+        $data = $request->validate(['order_id' => ['required', 'string', 'max:80']]);
+        try {
+            $status = $files->shipping($store, (string) $claims['sub'], $data['order_id']);
+        } catch (\Throwable $e) {
+            file_put_contents('php://stderr', 'order progress: shipping status failed ('.$e->getMessage().")\n");
+
+            return response()->json(['error' => 'unavailable'], 503, self::CORS);
+        }
+
+        return $status ? response()->json($status, 200, self::CORS) : response()->json(['error' => 'not_found'], 404, self::CORS);
+    }
+
     /** A file from a 5-minute signed link; a guest's link also needs their verified session. */
     public function download(Request $request, int $file, OrderFiles $files): \Symfony\Component\HttpFoundation\Response
     {
