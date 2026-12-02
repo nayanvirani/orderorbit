@@ -132,6 +132,12 @@ class WebsiteAnalyticsTest extends TestCase
         foreach (['overview' => 'Users over time', 'realtime' => 'Views per minute', 'acquisition' => 'AI assistants', 'engagement' => 'Pages and screens', 'audience' => 'Screen resolutions', 'visitors' => 'Search name', 'settings' => 'Cookie banner'] as $tab => $see) {
             $this->actingAs($admin)->get('/admin/website-analytics?tab='.$tab)->assertOk()->assertSee($see);
         }
+        // Many visitors: the admin's own pager, not Laravel's default one (huge arrows without its styles).
+        foreach (range(1, 55) as $i) {
+            $vid = DB::table('site_visitors')->insertGetId(['visitor_key' => 'many'.$i, 'first_seen_at' => now(), 'last_seen_at' => now()]);
+            DB::table('site_hits')->insert(['site_visitor_id' => $vid, 'session_key' => 'm'.$i, 'kind' => 'view', 'path' => '/', 'created_at' => now()]);
+        }
+        $this->actingAs($admin)->get('/admin/website-analytics?tab=visitors')->assertOk()->assertSee('Page 1 of 2')->assertSee('56 visitors')->assertDontSee('relative inline-flex', false);
         // Engaged: 15 seconds on the first page and two pages in the visit.
         $this->actingAs($admin)->get('/admin/website-analytics?tab=engagement')->assertSee('100%');
         // Filtering by a value narrows every report.

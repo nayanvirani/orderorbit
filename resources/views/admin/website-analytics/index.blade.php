@@ -214,7 +214,7 @@
             @empty <tr><td colspan="9" class="ad-empty">No visitors match.</td></tr> @endforelse
         </tbody>
     </table></div></section>
-    {{ $visitors->links() }}
+    <div class="ad-pager"><span>{{ number_format($visitors->total()) }} {{ \Illuminate\Support\Str::plural('visitor', $visitors->total()) }}</span>{{ $visitors->links('admin._pager') }}</div>
 @endif
 
 {{-- ================= SETTINGS ================= --}}
