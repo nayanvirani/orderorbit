@@ -22,6 +22,7 @@
     <section class="ad-card">
         <h2>Who</h2>
         <table class="ad-table"><tbody>
+            @foreach ($installs as $i)<tr><td>Installed the app</td><td><b>{{ $i->shop_domain }}</b> · {{ $at($i->installed_at)->format('j M Y, H:i') }} <span class="ad-muted ad-small">(matched by {{ $i->matched_by === 'ip+install-click' ? 'IP and an Install click' : 'IP' }})</span></td></tr>@endforeach
             @if ($v->email)<tr><td>Contact</td><td>{{ $v->name }} · {{ $v->email }}@if ($v->contact_submission_id) · <a href="{{ route('admin.contact.show', $v->contact_submission_id) }}">their message</a>@endif</td></tr>@endif
             @if ($v->store_url)<tr><td>Store</td><td>{{ $v->store_url }}</td></tr>@endif
             <tr><td>Location</td><td>{{ GeoIp::flag($v->country) }} {{ implode(', ', array_filter([$v->city, $v->region, GeoIp::countryName($v->country)])) }}@if ($v->country) ({{ $v->country }})@endif</td></tr>

@@ -84,7 +84,9 @@ class WebsiteAnalyticsTest extends TestCase
         $this->visit('/pricing');
         $this->visit('/robots.txt', 'Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)');
         $admin = $this->admin();
-        $this->actingAs($admin)->get('/admin/website-analytics')->assertOk()->assertSee('Website analytics')->assertSee('/pricing')->assertSee('Engagement rate');
+        // The page never ran its script, so it shows only with "all visits" (as Google Analytics leaves such visits out).
+        $this->actingAs($admin)->get('/admin/website-analytics')->assertOk()->assertSee('Website analytics')->assertSee('Show all visits')->assertSee('Engagement rate');
+        $this->actingAs($admin)->get('/admin/website-analytics?all=1')->assertOk()->assertSee('/pricing')->assertSee('Show people only');
         $id = DB::table('site_visitors')->value('id');
         $this->actingAs($admin)->get('/admin/website-analytics/visitors/'.$id)->assertOk()->assertSee('Visits, newest first')->assertSee('Device and first visit');
 
@@ -135,7 +137,7 @@ class WebsiteAnalyticsTest extends TestCase
         // Many visitors: the admin's own pager, not Laravel's default one (huge arrows without its styles).
         foreach (range(1, 55) as $i) {
             $vid = DB::table('site_visitors')->insertGetId(['visitor_key' => 'many'.$i, 'first_seen_at' => now(), 'last_seen_at' => now()]);
-            DB::table('site_hits')->insert(['site_visitor_id' => $vid, 'session_key' => 'm'.$i, 'kind' => 'view', 'path' => '/', 'created_at' => now()]);
+            DB::table('site_hits')->insert(['site_visitor_id' => $vid, 'session_key' => 'm'.$i, 'kind' => 'view', 'path' => '/', 'verified' => true, 'created_at' => now()]);
         }
         $this->actingAs($admin)->get('/admin/website-analytics?tab=visitors')->assertOk()->assertSee('Page 1 of 2')->assertSee('56 visitors')->assertDontSee('relative inline-flex', false);
         // Engaged: 15 seconds on the first page and two pages in the visit.
@@ -149,6 +151,91 @@ class WebsiteAnalyticsTest extends TestCase
         $before = DB::table('site_hits')->count();
         $this->visit('/about');
         $this->assertSame($before, DB::table('site_hits')->count(), 'Excluded IP');
+    }
+
+    /** A visit made of views and clicks, all run in a browser. */
+    private function visitSession(string $key, array $steps, ?string $ip = null, array $hit = []): int
+    {
+        $vid = DB::table('site_visitors')->insertGetId(['visitor_key' => 'k'.$key, 'ip' => $ip, 'verified' => true, 'first_seen_at' => now(), 'last_seen_at' => now()]);
+        foreach ($steps as $i => $step) {
+            DB::table('site_hits')->insert($hit + ['site_visitor_id' => $vid, 'session_key' => $key, 'kind' => str_starts_with($step, 'event:') ? 'event' : 'view',
+                'path' => str_starts_with($step, 'event:') ? '/pricing' : $step, 'event' => str_starts_with($step, 'event:') ? substr($step, 6) : null,
+                'verified' => true, 'created_at' => now()->addSeconds($i)]);
+        }
+
+        return $vid;
+    }
+
+    public function test_funnels_count_visits_that_reach_each_step_in_order(): void
+    {
+        $this->visitSession('a', ['/', '/pricing', 'event:cta_install_clicked']);
+        $this->visitSession('b', ['/blog/x', '/pricing']);
+        $this->visitSession('c', ['/pricing', '/']); // /pricing is used up as "any page", so only the first step
+        $this->visitSession('d', ['event:cta_install_clicked', '/about']); // a click out of order counts for nothing
+
+        $report = new \App\Services\Website\SiteReport(now()->subDay(), now()->addDay());
+        $f = $report->funnel(['*', '/pricing', 'event:cta_install_clicked']);
+        $this->assertSame([4, 2, 1], array_column($f, 'visits'));
+        $this->assertSame([100.0, 50.0, 25.0], array_map('floatval', array_column($f, 'of_first')));
+        $this->assertSame([1, 1], array_column($report->funnel(['/blog/*', '/pricing']), 'visits'));
+
+        $admin = $this->admin();
+        $this->actingAs($admin)->post('/admin/website-analytics/settings', ['consent' => 'everywhere', 'timezone' => 'UTC',
+            'funnels' => "Pricing to install: /pricing > event:cta_install_clicked\nnot a funnel line\nOne step: /pricing"])->assertRedirect();
+        $this->assertSame(['Pricing to install' => ['/pricing', 'event:cta_install_clicked']], \App\Services\Website\SiteAnalytics::settings()['funnels']);
+        $this->actingAs($admin)->get('/admin/website-analytics?tab=funnels')->assertOk()->assertSee('Pricing to install')->assertSee('Clicked Install app');
+    }
+
+    public function test_any_table_downloads_as_csv_without_spreadsheet_formulas(): void
+    {
+        $this->visitSession('a', ['/pricing', '/features'], null, ['source' => '=HYPERLINK("x")', 'channel' => 'Referral']);
+        $admin = $this->admin();
+        $csv = $this->actingAs($admin)->get('/admin/website-analytics/export?report=pages&range=7d')->assertOk();
+        $this->assertStringContainsString('text/csv', $csv->headers->get('Content-Type'));
+        $body = $csv->streamedContent();
+        $this->assertStringStartsWith('name,', $body);
+        $this->assertStringContainsString('/pricing', $body);
+        $this->assertStringContainsString("'=HYPERLINK", $this->actingAs($admin)->get('/admin/website-analytics/export?report=sources&range=7d')->streamedContent());
+        $this->assertStringContainsString('first_seen_at', $this->actingAs($admin)->get('/admin/website-analytics/export?report=visitors&range=7d')->streamedContent());
+        $this->actingAs($admin)->get('/admin/website-analytics/export?report=nope')->assertNotFound();
+        $this->actingAs($admin)->get('/admin/website-analytics?tab=engagement')->assertSee('report=pages', false);
+    }
+
+    public function test_an_app_install_is_linked_to_the_website_visit_from_the_same_ip(): void
+    {
+        $this->visitSession('old', ['/'], '203.0.113.9', ['channel' => 'Direct']);
+        $vid = $this->visitSession('new', ['/blog/a', 'event:cta_install_clicked'], '203.0.113.9', ['channel' => 'Organic Search', 'source' => 'google', 'campaign' => 'spring']);
+        $store = \App\Models\Store::create(['shop_domain' => 'linked.myshopify.com']);
+        \App\Services\Website\SiteAnalytics::attributeInstall($store, '203.0.113.9');
+        $row = DB::table('site_installs')->sole();
+        $this->assertSame([$vid, 'ip+install-click', 'Organic Search', 'google', 'spring', '/blog/a'], [(int) $row->site_visitor_id, $row->matched_by, $row->channel, $row->source, $row->campaign, $row->landing]);
+        $this->assertSame('linked.myshopify.com', DB::table('site_visitors')->where('id', $vid)->value('store_url'));
+
+        \App\Services\Website\SiteAnalytics::attributeInstall(\App\Models\Store::create(['shop_domain' => 'unknown.myshopify.com']), '198.51.100.1');
+        $this->assertNull(DB::table('site_installs')->orderByDesc('id')->value('site_visitor_id'));
+
+        $admin = $this->admin();
+        $this->actingAs($admin)->get('/admin/website-analytics?tab=acquisition')->assertOk()->assertSee('App installs from the website')->assertSee('linked.myshopify.com')->assertSee('Clicked Install');
+        $this->actingAs($admin)->get('/admin/website-analytics')->assertSee('1 linked to a website visit');
+        $this->actingAs($admin)->get('/admin/website-analytics/visitors/'.$vid)->assertSee('Installed the app');
+    }
+
+    public function test_the_weekly_email_compares_last_week_with_the_week_before(): void
+    {
+        \App\Support\EmailSettings::save(['enabled' => true, 'strategy' => 'priority', 'from_email' => 'hello@orderorbit.space', 'from_name' => 'Growvia', 'reply_to' => '', 'team_email' => 'team@orderorbit.space']);
+        \App\Models\Mail\EmailProvider::create(['name' => 'Resend', 'driver' => 'resend', 'credentials' => ['api_key' => 're_1'], 'priority' => 10, 'is_active' => true]);
+        Http::fake(fn () => Http::response(['id' => 'rs_1']));
+        $this->travelTo(now('Asia/Kolkata')->startOfWeek()->subDays(3)->setTime(12, 0)); // last week
+        $this->visitSession('a', ['/pricing', 'event:cta_install_clicked']);
+        $this->travelBack();
+        $this->travelTo(now('Asia/Kolkata')->startOfWeek()->addHours(9));
+
+        $this->artisan('orderorbit:site-analytics-weekly')->assertSuccessful();
+        Http::assertSent(fn ($r) => in_array('team@orderorbit.space', (array) $r['to'], true) && str_contains($r['subject'], 'Website: 1 users') && str_contains($r['html'], '/pricing'));
+
+        \App\Services\Website\SiteAnalytics::saveSettings(['weekly_email' => false]);
+        Http::fake();
+        $this->artisan('orderorbit:site-analytics-weekly')->expectsOutput('The weekly email is switched off.')->assertSuccessful();
     }
 
     public function test_older_visits_get_their_channel_filled_in(): void

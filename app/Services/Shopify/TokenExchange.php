@@ -44,6 +44,9 @@ class TokenExchange
         if ($firstInstall) {
             // Installing is agreeing to the Terms and policies in force today: keep which versions.
             \App\Support\Legal::acknowledge($store, 'install');
+            // Website analytics: which website visit led to this install (after the reply).
+            $ip = request()->ip();
+            defer(fn () => \App\Services\Website\SiteAnalytics::attributeInstall($store, $ip));
         }
 
         return $store;

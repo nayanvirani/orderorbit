@@ -1,7 +1,7 @@
 {{-- Pages with title, views, users, time, scroll depth, entrances and exits. --}}
 @php($timeFmt = fn ($s) => $s >= 60 ? floor($s / 60).'m '.str_pad($s % 60, 2, '0', STR_PAD_LEFT).'s' : $s.'s')
 <section class="ad-card flush">
-    <header><h2>{{ $title }}</h2></header>
+    <header><h2>{{ $title }}</h2>@isset($export)<a class="ad-btn" href="{{ $csv($export) }}" title="Download this table as CSV">CSV</a>@endisset</header>
     <div class="ad-scroll"><table class="ad-table wa-table">
         <thead><tr><th>Page</th><th class="num">Views</th><th class="num">Users</th><th class="num">Avg. time</th>@if (! empty($full))<th class="num">Scrolled</th><th class="num">Entrances</th><th class="num">Exits</th>@endif</tr></thead>
         <tbody>

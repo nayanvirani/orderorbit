@@ -37,6 +37,13 @@ class SiteAnalytics
 
     private const SETTINGS = 'site-analytics-settings:v1';
 
+    /** Funnels: name => steps ("/pricing" a page, "/blog/*" pages starting so, "*" any page, "event:name" a click). */
+    public const DEFAULT_FUNNELS = [
+        'Visit to install' => ['*', '/pricing', 'event:cta_install_clicked'],
+        'Blog to install' => ['/blog/*', '/features/*', 'event:cta_install_clicked'],
+        'Contact' => ['*', '/contact', 'event:contact_submitted'],
+    ];
+
     /** consent: everywhere | eu (banner only for EU/EEA/UK/CH) | off; timezone for reports; IPs never counted. */
     public static function settings(): array
     {
@@ -48,7 +55,8 @@ class SiteAnalytics
             }
         });
 
-        return array_merge(['consent' => 'everywhere', 'timezone' => 'Asia/Kolkata', 'exclude_ips' => []], $saved);
+        return array_merge(['consent' => 'everywhere', 'timezone' => 'Asia/Kolkata', 'exclude_ips' => [], 'weekly_email' => true, 'weekly_to' => [],
+            'funnels' => self::DEFAULT_FUNNELS], $saved);
     }
 
     public static function saveSettings(array $values): void
@@ -191,9 +199,14 @@ class SiteAnalytics
         if (! $view) {
             return;
         }
+        // The page's script answered: a real browser, not an automated visit that never runs JavaScript.
+        if (! $view->verified) {
+            DB::table('site_hits')->where('id', $view->id)->update(['verified' => true]);
+            DB::table('site_visitors')->where('id', $view->site_visitor_id)->where('verified', false)->update(['verified' => true]);
+        }
         $event = (string) ($data['e'] ?? '');
         if ($event !== '') {
-            DB::table('site_hits')->insert(['site_visitor_id' => $view->site_visitor_id, 'session_key' => $view->session_key, 'kind' => 'event', 'path' => $view->path,
+            DB::table('site_hits')->insert(['site_visitor_id' => $view->site_visitor_id, 'session_key' => $view->session_key, 'kind' => 'event', 'verified' => true, 'path' => $view->path,
                 'event' => mb_substr(preg_replace('/[^a-z0-9_]/', '', strtolower($event)), 0, 60), 'label' => isset($data['l']) ? mb_substr(trim((string) $data['l']), 0, 120) : null,
                 'ip' => $view->ip, 'country' => $view->country, 'region' => $view->region, 'city' => $view->city, 'channel' => $view->channel, 'created_at' => now()]);
 
@@ -219,6 +232,38 @@ class SiteAnalytics
         if ($visitor) {
             DB::table('site_visitors')->where('id', $view->site_visitor_id)->update($visitor);
         }
+    }
+
+    /**
+     * A new app install: the website visitor who installed, if any, found by the IP address the
+     * merchant opened the app from (Shopify's admin can't pass our cookie). Among visitors from that
+     * IP in the last 14 days, one who clicked "Install app" wins, then the most recent.
+     */
+    public static function attributeInstall(\App\Models\Store $store, ?string $ip): void
+    {
+        try {
+            $visitor = $ip ? DB::table('site_visitors')->where('ip', $ip)->where('last_seen_at', '>=', now()->subDays(14))
+                ->orderByDesc(DB::table('site_hits')->selectRaw('count(*)')->whereColumn('site_hits.site_visitor_id', 'site_visitors.id')->where('event', 'cta_install_clicked'))
+                ->orderByDesc('last_seen_at')->first() : null;
+            $clicked = $visitor && DB::table('site_hits')->where('site_visitor_id', $visitor->id)->where('event', 'cta_install_clicked')->exists();
+            $first = $visitor ? DB::table('site_hits')->where('site_visitor_id', $visitor->id)->where('kind', 'view')->orderBy('id')->first() : null;
+            DB::table('site_installs')->updateOrInsert(['store_id' => $store->id], [
+                'site_visitor_id' => $visitor?->id, 'matched_by' => $visitor ? ($clicked ? 'ip+install-click' : 'ip') : null,
+                'channel' => self::cut($first->channel ?? $visitor?->first_channel, 24), 'source' => self::cut($first->source ?? $visitor?->first_source, 120),
+                'campaign' => self::cut($first->campaign ?? null, 120), 'landing' => self::cut($first->path ?? $visitor?->first_landing, 255),
+                'country' => self::cut($visitor?->country, 2), 'installed_at' => now(),
+            ]);
+            if ($visitor) {
+                DB::table('site_visitors')->where('id', $visitor->id)->update(['store_url' => $visitor->store_url ?: $store->shop_domain]);
+            }
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    private static function cut(?string $v, int $max): ?string
+    {
+        return $v === null || $v === '' ? null : mb_substr($v, 0, $max);
     }
 
     /** Links today's visitor to what they sent in the contact form. */

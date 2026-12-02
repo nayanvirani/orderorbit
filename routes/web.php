@@ -455,6 +455,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             // Usage insights (G27).
             Route::get('/usage', [\App\Http\Controllers\Admin\UsageInsightsController::class, 'index'])->middleware('admin.can:analytics')->name('usage');
             Route::get('/website-analytics', [\App\Http\Controllers\Admin\WebsiteAnalyticsController::class, 'index'])->middleware('admin.can:analytics')->name('site-analytics');
+            Route::get('/website-analytics/export', [\App\Http\Controllers\Admin\WebsiteAnalyticsController::class, 'export'])->middleware('admin.can:analytics')->name('site-analytics.export');
             Route::post('/website-analytics/settings', [\App\Http\Controllers\Admin\WebsiteAnalyticsController::class, 'saveSettings'])->middleware('admin.can:settings')->name('site-analytics.settings');
             Route::get('/website-analytics/visitors/{visitor}', [\App\Http\Controllers\Admin\WebsiteAnalyticsController::class, 'visitor'])->whereNumber('visitor')->middleware('admin.can:analytics')->name('site-analytics.visitor');
             Route::get('/usage/export', [\App\Http\Controllers\Admin\UsageInsightsController::class, 'export'])->middleware('admin.can:analytics')->name('usage.export');

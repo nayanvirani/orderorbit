@@ -27,7 +27,8 @@ class SiteReport
 
     private int $offset;
 
-    public function __construct(public Carbon $from, public Carbon $to, public array $filters = [], public string $tz = 'UTC')
+    /** $people: only visits whose page script answered (real browsers), as Google Analytics counts; false shows every visit. */
+    public function __construct(public Carbon $from, public Carbon $to, public array $filters = [], public string $tz = 'UTC', public bool $people = true)
     {
         // Minutes from UTC, for grouping by the report's own days and hours.
         $this->offset = (int) round(now($tz)->utcOffset());
@@ -38,14 +39,15 @@ class SiteReport
     {
         $days = $this->from->diffInDays($this->to) + 1;
 
-        return new self($this->from->copy()->subDays((int) round($days)), $this->from->copy()->subSecond(), $this->filters, $this->tz);
+        return new self($this->from->copy()->subDays((int) round($days)), $this->from->copy()->subSecond(), $this->filters, $this->tz, $this->people);
     }
 
     /** Page views (or events) in range, with their visitor, and the filters applied. */
     public function hits(string $kind = 'view', ?Carbon $from = null, ?Carbon $to = null): Builder
     {
         $q = DB::table('site_hits as h')->join('site_visitors as v', 'v.id', '=', 'h.site_visitor_id')->where('h.kind', $kind)
-            ->whereBetween('h.created_at', [($from ?? $this->from)->copy()->utc(), ($to ?? $this->to)->copy()->utc()]);
+            ->whereBetween('h.created_at', [($from ?? $this->from)->copy()->utc(), ($to ?? $this->to)->copy()->utc()])
+            ->when($this->people, fn ($q) => $q->where('h.verified', true));
         foreach ($this->filters as $key => $value) {
             if (isset(self::FILTERS[$key]) && $value !== '') {
                 $value === '(not set)' ? $q->whereNull(self::FILTERS[$key][0]) : $q->where(self::FILTERS[$key][0], $value);
@@ -165,6 +167,64 @@ class SiteReport
         return array_map(fn ($r) => $r + ['label' => GeoIp::flag($r['name']).' '.GeoIp::countryName($r['name']).($r['name'] ? ' ('.$r['name'].')' : '')], $this->dimension('h.country', $limit));
     }
 
+    /** App installs in range linked to a website visit (or not), with where the visit came from. */
+    public function installs(): array
+    {
+        $rows = DB::table('site_installs as i')->join('stores as s', 's.id', '=', 'i.store_id')
+            ->whereBetween('i.installed_at', [$this->from->copy()->utc(), $this->to->copy()->utc()])
+            ->orderByDesc('i.installed_at')->get(['i.*', 's.shop_domain', 's.name as store_name']);
+
+        return [
+            'total' => $rows->count(), 'linked' => $rows->whereNotNull('site_visitor_id')->count(), 'rows' => $rows->take(50)->values()->all(),
+            'by' => fn (string $col) => $rows->whereNotNull('site_visitor_id')->groupBy(fn ($r) => $r->{$col} ?: '(not set)')->map->count()->sortDesc()->all(),
+        ];
+    }
+
+    /**
+     * A funnel: how many visits reached each step, in order, within the visit. A step is a page
+     * ("/pricing"), pages starting so ("/blog/*"), any page ("*") or a click ("event:cta_install_clicked").
+     */
+    public function funnel(array $steps): array
+    {
+        $steps = array_values(array_filter(array_map('trim', $steps)));
+        $match = function (string $step, object $h): bool {
+            if (str_starts_with($step, 'event:')) {
+                return $h->kind === 'event' && $h->event === substr($step, 6);
+            }
+
+            return $h->kind === 'view' && ($step === '*' || (str_ends_with($step, '*') ? str_starts_with($h->path, rtrim($step, '*')) : rtrim($h->path, '/') === rtrim($step, '/')));
+        };
+        $reached = array_fill(0, count($steps), 0);
+        $query = DB::table('site_hits as h')->join('site_visitors as v', 'v.id', '=', 'h.site_visitor_id')
+            ->whereBetween('h.created_at', [$this->from->copy()->utc(), $this->to->copy()->utc()])->when($this->people, fn ($q) => $q->where('h.verified', true));
+        foreach ($this->filters as $key => $value) {
+            if (isset(self::FILTERS[$key]) && $value !== '') {
+                $value === '(not set)' ? $query->whereNull(self::FILTERS[$key][0]) : $query->where(self::FILTERS[$key][0], $value);
+            }
+        }
+        $current = null;
+        $step = 0;
+        $flush = function () use (&$step, &$reached) {
+            for ($i = 0; $i < $step; $i++) {
+                $reached[$i]++;
+            }
+        };
+        foreach ($query->orderBy('h.session_key')->orderBy('h.created_at')->orderBy('h.id')->limit(200000)->get(['h.session_key', 'h.kind', 'h.path', 'h.event'])->all() as $h) {
+            if ($h->session_key !== $current) {
+                $flush();
+                $current = $h->session_key;
+                $step = 0;
+            }
+            if ($step < count($steps) && $match($steps[$step], $h)) {
+                $step++;
+            }
+        }
+        $flush();
+
+        return array_map(fn ($s, $i) => ['step' => $s, 'visits' => $reached[$i], 'of_first' => $reached[0] ? round($reached[$i] / $reached[0] * 100, 1) : 0,
+            'from_previous' => $i && $reached[$i - 1] ? round($reached[$i] / $reached[$i - 1] * 100, 1) : 100.0], $steps, array_keys($steps));
+    }
+
     /** Users by weekday (1 = Monday) and hour, in the report's time zone. */
     public function heatmap(): array
     {
@@ -177,9 +237,9 @@ class SiteReport
     }
 
     /** The last 30 minutes, minute by minute, whatever the report's range. */
-    public static function realtime(string $tz): array
+    public static function realtime(string $tz, bool $people = true): array
     {
-        $r = new self(now()->subMinutes(30), now(), [], $tz);
+        $r = new self(now()->subMinutes(30), now(), [], $tz, $people);
         $minutes = $r->hits()->selectRaw($r->local('minute').' as m, count(*) as views')->groupByRaw('m')->pluck('views', 'm');
         $bars = [];
         for ($t = now($tz)->subMinutes(29)->startOfMinute(); $t->lte(now($tz)); $t->addMinute()) {
@@ -188,7 +248,7 @@ class SiteReport
 
         return [
             'users' => $r->hits()->distinct()->count('h.site_visitor_id'),
-            'users_5' => (new self(now()->subMinutes(5), now(), [], $tz))->hits()->distinct()->count('h.site_visitor_id'),
+            'users_5' => (new self(now()->subMinutes(5), now(), [], $tz, $people))->hits()->distinct()->count('h.site_visitor_id'),
             'bars' => $bars, 'pages' => $r->dimension('h.path', 10), 'countries' => $r->countries(10), 'channels' => $r->dimension('h.channel', 10),
             'events' => $r->events(10),
         ];

@@ -3,7 +3,8 @@
 @section('content')
 @php
     use App\Support\GeoIp;
-    $keep = array_filter(['range' => request('from') ? null : $range, 'from' => request('from'), 'to' => request('to'), 'f' => $filters ?: null]);
+    $keep = array_filter(['range' => request('from') ? null : $range, 'from' => request('from'), 'to' => request('to'), 'f' => $filters ?: null, 'all' => $people ? null : 1]);
+    $csv = fn (string $report) => route('admin.site-analytics.export', $keep + ['report' => $report]);
     $url = fn (array $over = []) => route('admin.site-analytics', array_filter(array_replace($keep, ['tab' => $tab], $over), fn ($v) => $v !== null && $v !== []));
     // Click any value to filter the whole report by it.
     $filterUrl = fn (string $key, $value) => $url(['f' => array_replace($filters, [$key => $value === null || $value === '' ? '(not set)' : (string) $value])]);
@@ -40,6 +41,8 @@
     .wa-heat{display:grid;grid-template-columns:40px repeat(24,1fr);gap:2px;font-size:11px;color:var(--muted)}
     .wa-heat i{display:block;height:18px;border-radius:3px;background:#5b45f0}
     .wa-live{font-size:13px;font-weight:600;color:#0c7a43}.wa-live:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#0c7a43;margin-right:6px}
+    .wa-funnel{display:grid;gap:10px}.wa-funnel>div{display:grid;grid-template-columns:minmax(180px,260px) 1fr 150px;gap:12px;align-items:center}
+    .wa-funnel i{display:block;height:28px;border-radius:6px;background:#5b45f0;min-width:2px}
     .wa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px}
     @media (max-width:700px){.wa-grid{grid-template-columns:1fr}}
 </style>
@@ -52,11 +55,15 @@
 
 <nav class="wa-tabs" aria-label="Reports">@foreach ($tabs as $k => $t)<a href="{{ $url(['tab' => $k]) }}" @if ($tab === $k) aria-current="page" @endif>{{ $t }}</a>@endforeach</nav>
 
+@if ($tab !== 'settings')
+<div class="wa-bar"><span class="ad-muted ad-small">{{ $people ? 'Showing people only: visits from automated tools that never run the page’s script are left out, as in Google Analytics.' : 'Showing all visits, including automated tools that never run the page’s script.' }}</span>
+    <a class="ad-btn" href="{{ $url(['all' => $people ? 1 : null]) }}">{{ $people ? 'Show all visits' : 'Show people only' }}</a></div>
+@endif
 @if (! in_array($tab, ['realtime', 'settings'], true))
 <div class="wa-bar">
-    @foreach ($ranges as $k => $r)<a class="ad-btn {{ $range === $k ? 'primary' : '' }}" href="{{ route('admin.site-analytics', array_filter(['tab' => $tab, 'range' => $k, 'f' => $filters ?: null])) }}">{{ $r }}</a>@endforeach
+    @foreach ($ranges as $k => $r)<a class="ad-btn {{ $range === $k ? 'primary' : '' }}" href="{{ route('admin.site-analytics', array_filter(['tab' => $tab, 'range' => $k, 'f' => $filters ?: null, 'all' => $people ? null : 1])) }}">{{ $r }}</a>@endforeach
     <form method="GET" action="{{ route('admin.site-analytics') }}">
-        <input type="hidden" name="tab" value="{{ $tab }}">@foreach ($filters as $k => $v)<input type="hidden" name="f[{{ $k }}]" value="{{ $v }}">@endforeach
+        <input type="hidden" name="tab" value="{{ $tab }}">@unless ($people)<input type="hidden" name="all" value="1">@endunless @foreach ($filters as $k => $v)<input type="hidden" name="f[{{ $k }}]" value="{{ $v }}">@endforeach
         <input type="date" name="from" value="{{ $from->format('Y-m-d') }}" aria-label="From"> – <input type="date" name="to" value="{{ $to->format('Y-m-d') }}" aria-label="To">
         <button class="ad-btn {{ $range === 'custom' ? 'primary' : '' }}">Apply</button>
     </form>
@@ -82,6 +89,7 @@
         <div><small>Avg. engagement time</small><b>{{ $time($totals['engagement_time']) }}</b><span>{!! $delta($totals['engagement_time'], $before['engagement_time']) !!} per session</span></div>
         <div><small>Views per session</small><b>{{ $totals['views_per_session'] }}</b><span>{!! $delta($totals['views_per_session'], $before['views_per_session']) !!}</span></div>
         <div><small>Returning users</small><b>{{ $n($totals['returning']) }}</b><span>Recognised with the cookie</span></div>
+        <div><small>App installs</small><b>{{ $n($installs['total']) }}</b><span>{{ $n($installs['linked']) }} linked to a website visit · <a href="{{ $url(['tab' => 'acquisition']) }}#installs">see where from</a></span></div>
     </div>
 
     @php
@@ -101,12 +109,12 @@
     </section>
 
     <div class="wa-grid">
-        @include('admin.website-analytics.table', ['title' => 'Traffic by channel', 'key' => 'channel', 'rows' => $channels, 'extra' => ['engagement_rate' => 'Engaged %', 'conversions' => 'Conversions']])
-        @include('admin.website-analytics.table', ['title' => 'Countries', 'key' => 'country', 'rows' => $countries])
-        @include('admin.website-analytics.pages', ['title' => 'Top pages', 'rows' => $pages])
-        @include('admin.website-analytics.table', ['title' => 'Devices', 'key' => 'device', 'rows' => $devices])
+        @include('admin.website-analytics.table', ['title' => 'Traffic by channel', 'key' => 'channel', 'rows' => $channels, 'export' => 'channels', 'extra' => ['engagement_rate' => 'Engaged %', 'conversions' => 'Conversions']])
+        @include('admin.website-analytics.table', ['title' => 'Countries', 'key' => 'country', 'rows' => $countries, 'export' => 'countries'])
+        @include('admin.website-analytics.pages', ['title' => 'Top pages', 'rows' => $pages, 'export' => 'pages'])
+        @include('admin.website-analytics.table', ['title' => 'Devices', 'key' => 'device', 'rows' => $devices, 'export' => 'devices'])
     </div>
-    @include('admin.website-analytics.events', ['rows' => $events])
+    @include('admin.website-analytics.events', ['rows' => $events, 'export' => 'events'])
 @endif
 
 {{-- ================= REALTIME ================= --}}
@@ -132,13 +140,36 @@
 {{-- ================= ACQUISITION ================= --}}
 @if ($tab === 'acquisition')
     <div class="wa-grid">
-        @include('admin.website-analytics.table', ['title' => 'Channels', 'key' => 'channel', 'rows' => $channels, 'extra' => ['engagement_rate' => 'Engaged %', 'conversions' => 'Conversions'],
+        @include('admin.website-analytics.table', ['title' => 'Channels', 'key' => 'channel', 'rows' => $channels, 'export' => 'channels', 'extra' => ['engagement_rate' => 'Engaged %', 'conversions' => 'Conversions'],
             'note' => 'Like Google Analytics: Organic Search, Direct, Referral, Organic Social, Email, Paid Search, Paid Social, plus AI assistants (ChatGPT, Perplexity, Claude, Gemini).'])
-        @include('admin.website-analytics.table', ['title' => 'Source / medium', 'key' => 'source', 'rows' => $sources, 'sourceSplit' => true])
-        @include('admin.website-analytics.table', ['title' => 'Campaigns (utm_campaign)', 'key' => 'campaign', 'rows' => $campaigns])
-        @include('admin.website-analytics.table', ['title' => 'Landing pages', 'key' => 'page', 'rows' => $landing])
+        @include('admin.website-analytics.table', ['title' => 'Source / medium', 'key' => 'source', 'rows' => $sources, 'sourceSplit' => true, 'export' => 'sources'])
+        @include('admin.website-analytics.table', ['title' => 'Campaigns (utm_campaign)', 'key' => 'campaign', 'rows' => $campaigns, 'export' => 'campaigns'])
+        @include('admin.website-analytics.table', ['title' => 'Landing pages', 'key' => 'page', 'rows' => $landing, 'export' => 'landing'])
     </div>
-    @include('admin.website-analytics.table', ['title' => 'Referring pages (full address)', 'key' => null, 'rows' => $referrers])
+    <section class="ad-card flush" id="installs">
+        <header><h2>App installs from the website</h2><span class="ad-muted ad-small">{{ $installs['linked'] }} of {{ $installs['total'] }} installs in this period matched to a visit by IP address (same network in the 14 days before), so treat these as a guide, not exact.</span></header>
+        <div class="wa-grid" style="padding:0 16px 16px">
+            @foreach (['channel' => 'By channel', 'source' => 'By source', 'campaign' => 'By campaign', 'landing' => 'By first page'] as $col => $h)
+                <table class="ad-table wa-table"><thead><tr><th>{{ $h }}</th><th class="num">Installs</th></tr></thead><tbody>
+                    @forelse (($installs['by'])($col) as $name => $count)<tr><td style="overflow-wrap:anywhere">{{ $name }}</td><td class="num">{{ $count }}</td></tr>@empty<tr><td colspan="2" class="ad-empty">None yet.</td></tr>@endforelse
+                </tbody></table>
+            @endforeach
+        </div>
+        <div class="ad-scroll"><table class="ad-table wa-table">
+            <thead><tr><th>Store</th><th>Installed</th><th>Website visit</th><th>Came from</th><th>First page</th><th>Country</th></tr></thead>
+            <tbody>
+                @forelse ($installs['rows'] as $i)
+                    <tr><td>{{ $i->store_name ?: $i->shop_domain }}<div class="ad-muted ad-small">{{ $i->shop_domain }}</div></td>
+                        <td>{{ Carbon\Carbon::parse($i->installed_at)->setTimezone($tz)->format('j M, H:i') }}</td>
+                        <td>@if ($i->site_visitor_id)<a href="{{ route('admin.site-analytics.visitor', $i->site_visitor_id) }}">Visitor #{{ $i->site_visitor_id }}</a>@if ($i->matched_by === 'ip+install-click') <span class="ad-badge ok">Clicked Install</span>@endif @else<span class="ad-muted">No visit found</span>@endif</td>
+                        <td>{{ $i->channel ?: '—' }}<div class="ad-muted ad-small">{{ $i->source }}{{ $i->campaign ? ' · '.$i->campaign : '' }}</div></td>
+                        <td style="overflow-wrap:anywhere">{{ $i->landing ?: '—' }}</td>
+                        <td>{{ $i->country ? GeoIp::flag($i->country).' '.GeoIp::countryName($i->country) : '—' }}</td></tr>
+                @empty <tr><td colspan="6" class="ad-empty">No installs in this period.</td></tr> @endforelse
+            </tbody>
+        </table></div>
+    </section>
+    @include('admin.website-analytics.table', ['title' => 'Referring pages (full address)', 'key' => null, 'rows' => $referrers, 'export' => 'referrers'])
 @endif
 
 {{-- ================= ENGAGEMENT ================= --}}
@@ -150,11 +181,30 @@
         <div><small>Views per session</small><b>{{ $totals['views_per_session'] }}</b><span>{{ $n($totals['views']) }} views</span></div>
         <div><small>Install clicks</small><b>{{ $n($totals['installs']) }}</b><span>{{ $n($totals['conversions']) }} conversions in all</span></div>
     </div>
-    @include('admin.website-analytics.pages', ['title' => 'Pages and screens', 'rows' => $pages, 'full' => true])
+    @include('admin.website-analytics.pages', ['title' => 'Pages and screens', 'rows' => $pages, 'full' => true, 'export' => 'pages'])
     <div class="wa-grid">
-        @include('admin.website-analytics.table', ['title' => 'Landing pages', 'key' => 'page', 'rows' => $landing])
+        @include('admin.website-analytics.table', ['title' => 'Landing pages', 'key' => 'page', 'rows' => $landing, 'export' => 'landing'])
     </div>
-    @include('admin.website-analytics.events', ['rows' => $events])
+    @include('admin.website-analytics.events', ['rows' => $events, 'export' => 'events'])
+@endif
+
+{{-- ================= FUNNELS ================= --}}
+@if ($tab === 'funnels')
+    @foreach ($funnels as $name => $steps)
+        <section class="ad-card">
+            <h2>{{ $name }}</h2>
+            <div class="wa-funnel">
+                @foreach ($steps as $i => $s)
+                    <div>
+                        <span><b>{{ $i + 1 }}.</b> {{ $s['step'] === '*' ? 'Any page' : (str_starts_with($s['step'], 'event:') ? ['cta_install_clicked' => 'Clicked Install app', 'contact_submitted' => 'Sent the contact form'][substr($s['step'], 6)] ?? substr($s['step'], 6) : $s['step']) }}</span>
+                        <span><i style="width:{{ max(.3, $s['of_first']) }}%"></i></span>
+                        <span class="num"><b>{{ number_format($s['visits']) }}</b> visits <span class="ad-muted ad-small">· {{ $s['of_first'] }}%@if ($i) · {{ $s['from_previous'] }}% of step {{ $i }}@endif</span></span>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endforeach
+    <p class="ad-muted ad-small">Each funnel counts visits (sessions) that reached the steps in this order. Change the funnels in <a href="{{ $url(['tab' => 'settings']) }}">Settings</a>.</p>
 @endif
 
 {{-- ================= AUDIENCE ================= --}}
@@ -165,14 +215,14 @@
         <div><small>Returning users</small><b>{{ $n($totals['returning']) }}</b><span>Recognised with the cookie</span></div>
     </div>
     <div class="wa-grid">
-        @include('admin.website-analytics.table', ['title' => 'Countries', 'key' => 'country', 'rows' => $countries])
-        @include('admin.website-analytics.table', ['title' => 'Regions', 'key' => 'region', 'rows' => array_map(fn ($r) => $r + ['label' => $place($r['name']), 'value' => explode('|', (string) $r['name'])[0]], $regions)])
-        @include('admin.website-analytics.table', ['title' => 'Cities', 'key' => 'city', 'rows' => array_map(fn ($r) => $r + ['label' => $place($r['name']), 'value' => explode('|', (string) $r['name'])[0]], $cities)])
-        @include('admin.website-analytics.table', ['title' => 'Devices', 'key' => 'device', 'rows' => $devices])
-        @include('admin.website-analytics.table', ['title' => 'Browsers', 'key' => null, 'rows' => $browsers])
-        @include('admin.website-analytics.table', ['title' => 'Operating systems', 'key' => null, 'rows' => $systems])
-        @include('admin.website-analytics.table', ['title' => 'Screen resolutions', 'key' => null, 'rows' => $screens])
-        @include('admin.website-analytics.table', ['title' => 'Languages', 'key' => 'language', 'rows' => $languages])
+        @include('admin.website-analytics.table', ['title' => 'Countries', 'key' => 'country', 'rows' => $countries, 'export' => 'countries'])
+        @include('admin.website-analytics.table', ['title' => 'Regions', 'key' => 'region', 'rows' => array_map(fn ($r) => $r + ['label' => $place($r['name']), 'value' => explode('|', (string) $r['name'])[0]], $regions), 'export' => 'regions'])
+        @include('admin.website-analytics.table', ['title' => 'Cities', 'key' => 'city', 'rows' => array_map(fn ($r) => $r + ['label' => $place($r['name']), 'value' => explode('|', (string) $r['name'])[0]], $cities), 'export' => 'cities'])
+        @include('admin.website-analytics.table', ['title' => 'Devices', 'key' => 'device', 'rows' => $devices, 'export' => 'devices'])
+        @include('admin.website-analytics.table', ['title' => 'Browsers', 'key' => null, 'rows' => $browsers, 'export' => 'browsers'])
+        @include('admin.website-analytics.table', ['title' => 'Operating systems', 'key' => null, 'rows' => $systems, 'export' => 'systems'])
+        @include('admin.website-analytics.table', ['title' => 'Screen resolutions', 'key' => null, 'rows' => $screens, 'export' => 'screens'])
+        @include('admin.website-analytics.table', ['title' => 'Languages', 'key' => 'language', 'rows' => $languages, 'export' => 'languages'])
         @include('admin.website-analytics.table', ['title' => 'Time zones', 'key' => null, 'rows' => $timezones])
     </div>
     @php($hmax = max(1, max(array_map('max', $heatmap))))
@@ -191,10 +241,11 @@
 {{-- ================= VISITORS ================= --}}
 @if ($tab === 'visitors')
     <form method="GET" action="{{ route('admin.site-analytics') }}" class="wa-bar">
-        @foreach (array_filter(['tab' => 'visitors', 'range' => request('from') ? null : $range, 'from' => request('from'), 'to' => request('to')]) as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
+        @foreach (array_filter(['tab' => 'visitors', 'range' => request('from') ? null : $range, 'from' => request('from'), 'to' => request('to'), 'all' => $people ? null : 1]) as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
         @foreach ($filters as $k => $v)<input type="hidden" name="f[{{ $k }}]" value="{{ $v }}">@endforeach
         <input name="q" value="{{ request('q') }}" placeholder="Search name, email, IP, city, store or country code" style="min-width:320px;padding:8px 10px;border:1px solid var(--line);border-radius:8px">
         <button class="ad-btn primary">Search</button>
+        <a class="ad-btn" href="{{ $csv('visitors') }}">Download CSV</a>
     </form>
     <section class="ad-card flush"><div class="ad-scroll"><table class="ad-table wa-table">
         <thead><tr><th>Visitor</th><th>Location</th><th>IP</th><th>Device</th><th>First came from</th><th class="num">Visits</th><th class="num">Pages</th><th>First seen</th><th>Last seen</th></tr></thead>
@@ -233,6 +284,10 @@
             </label>
             <label>Report time zone<input name="timezone" value="{{ $settings['timezone'] }}" placeholder="Asia/Kolkata"><small class="ad-muted">Days and hours in the reports use this time zone.</small></label>
             <label>IP addresses not counted<textarea name="exclude_ips" rows="3" placeholder="One per line">{{ implode("\n", $settings['exclude_ips']) }}</textarea><small class="ad-muted">Your own office or home IP, for example. Your IP right now: <code>{{ request()->ip() }}</code>. Signed-in Internal Admin users are never counted.</small></label>
+            <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="weekly_email" value="1" @checked($settings['weekly_email'])> Send a weekly report by email (Monday morning)</label>
+            <label>Send it to<input name="weekly_to" value="{{ implode(', ', $settings['weekly_to']) }}" placeholder="Leave empty for the team alert address"><small class="ad-muted">Up to 10 addresses, separated by commas.</small></label>
+            <label>Funnels<textarea name="funnels" rows="5" style="font-family:monospace">{{ collect($settings['funnels'])->map(fn ($s, $name) => $name.': '.implode(' > ', $s))->implode("\n") }}</textarea>
+                <small class="ad-muted">One funnel per line: <code>Name: step &gt; step &gt; step</code>. A step is a page (<code>/pricing</code>), pages starting with (<code>/blog/*</code>), any page (<code>*</code>), or a click (<code>event:cta_install_clicked</code>, <code>event:contact_submitted</code>). Empty brings back the defaults.</small></label>
             <div><button class="ad-btn primary">Save settings</button></div>
         </form>
     </section>

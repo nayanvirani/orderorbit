@@ -40,3 +40,4 @@ Schedule::command('orderorbit:announcement-emails')->everyFiveMinutes()->without
 Schedule::command('orderorbit:chat-sweep')->everyMinute()->withoutOverlapping(5);
 Schedule::command('orderorbit:geoip-update')->monthlyOn(4, '03:30')->withoutOverlapping(30); // website analytics countries
 Schedule::command('orderorbit:site-analytics-fill')->hourlyAt(25)->withoutOverlapping(50); // older website visits: channel and location
+Schedule::command('orderorbit:site-analytics-weekly')->weeklyOn(1, '03:35')->withoutOverlapping(30); // website analytics by email, Monday 09:05 India

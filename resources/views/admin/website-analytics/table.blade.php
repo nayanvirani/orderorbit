@@ -4,7 +4,7 @@
     $timeFmt = fn ($s) => $s >= 60 ? floor($s / 60).'m '.str_pad($s % 60, 2, '0', STR_PAD_LEFT).'s' : $s.'s';
 @endphp
 <section class="ad-card flush">
-    <header><h2>{{ $title }}</h2>@isset($note)<span class="ad-muted ad-small">{{ $note }}</span>@endisset</header>
+    <header><h2>{{ $title }}</h2>@isset($note)<span class="ad-muted ad-small">{{ $note }}</span>@endisset @isset($export)<a class="ad-btn" href="{{ $csv($export) }}" title="Download this table as CSV">CSV</a>@endisset</header>
     <div class="ad-scroll"><table class="ad-table wa-table">
         <thead><tr><th>{{ $title }}</th><th class="num">Users</th><th class="num">Sessions</th><th class="num">Views</th><th class="num">Avg. time</th>@foreach ($extra ?? [] as $label)<th class="num">{{ $label }}</th>@endforeach</tr></thead>
         <tbody>
