@@ -44,3 +44,7 @@
     .xmas-snow { display: none; }
     .home-hero::after, .page-hero::after { animation: none; }
 }
+/* Filter buttons (Templates, Help Center): the look's colours, not the purple of the product previews. */
+.chips .chip { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--c-line-strong); background: var(--c-surface); color: var(--c-heading); font: 500 14px/1 var(--sans); }
+.chips .chip:hover { border-color: var(--c-accent); color: var(--c-accent); }
+.chips .chip[aria-pressed="true"], .chips .chip.on { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); }
