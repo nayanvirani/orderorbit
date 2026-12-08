@@ -87,6 +87,20 @@ class WebsiteDesignTest extends TestCase
         $this->get('/')->assertSee('family=Bitcount&', false);
     }
 
+    public function test_the_christmas_look_is_switched_on_and_off_from_the_admin(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->get('/admin/website')->assertOk()->assertSee('Seasonal look')->assertSee('Off now.');
+        $this->get('/')->assertOk()->assertDontSee('xmas-ribbon', false);
+
+        $this->actingAs($admin)->post('/admin/website/season', ['season' => 'christmas'])->assertRedirect();
+        $this->get('/pricing')->assertOk()->assertSee('xmas-ribbon', false)->assertSee('Silent Night', false);
+        $this->actingAs($admin)->get('/admin/website')->assertSee('Live now: Christmas (Silent Night).');
+
+        $this->actingAs($admin)->post('/admin/website/season', ['season' => ''])->assertRedirect();
+        $this->get('/pricing')->assertOk()->assertDontSee('xmas-ribbon', false);
+    }
+
     public function test_reset_returns_to_the_built_in_look(): void
     {
         $admin = $this->admin();

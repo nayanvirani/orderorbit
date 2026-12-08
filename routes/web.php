@@ -636,6 +636,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/website', 'show')->name('website');
             Route::post('/website', 'update')->name('website.update');
             Route::post('/website/reset', 'reset')->name('website.reset');
+            Route::post('/website/season', 'season')->name('website.season');
         });
 
         Route::middleware('admin.can:email')->controller(\App\Http\Controllers\Admin\EmailController::class)->group(function () {

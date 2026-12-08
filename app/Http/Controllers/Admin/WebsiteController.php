@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Support\SiteSeason;
 use App\Support\SiteTheme;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,6 +22,8 @@ class WebsiteController extends Controller
             'groups' => SiteTheme::FIELDS,
             'values' => SiteTheme::get(),
             'defaults' => SiteTheme::defaults(),
+            'seasons' => SiteSeason::SEASONS,
+            'season' => SiteSeason::live(),
         ]);
     }
 
@@ -35,6 +38,18 @@ class WebsiteController extends Controller
         return back()->with('status', $rejected
             ? 'Saved, except: '.implode(', ', $rejected).'. Colours need #rrggbb, fonts must exist on Google Fonts, and sizes must be within their limits.'
             : 'Website design saved. It\'s live on every public page.');
+    }
+
+    /** A seasonal look (Christmas) on for every visitor, or off. */
+    public function season(Request $request): RedirectResponse
+    {
+        $season = $request->input('season');
+        SiteSeason::setLive(is_string($season) && isset(SiteSeason::SEASONS[$season]) ? $season : null);
+        AuditLog::record('admin.website_season_saved', null, ['season' => SiteSeason::live(), 'by' => $request->user()->email]);
+
+        return back()->with('status', SiteSeason::live()
+            ? SiteSeason::SEASONS[SiteSeason::live()].' look is live on every public page.'
+            : 'Seasonal look switched off. The website shows its normal design.');
     }
 
     public function reset(Request $request): RedirectResponse

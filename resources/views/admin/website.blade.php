@@ -6,6 +6,21 @@
     <div class="ad-actions"><a class="ad-btn" href="{{ route('site.home') }}" target="_blank" rel="noopener">View website ↗</a></div>
 </div>
 
+<section class="ad-card" style="margin-bottom:16px">
+    <h2>Seasonal look</h2>
+    <p class="ad-muted ad-small">Decorations and a festive palette over the design below, on every public page. Preview it first: only your browser sees it.</p>
+    <form method="POST" action="{{ route('admin.website.season') }}" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        @csrf
+        <select name="season" aria-label="Seasonal look">
+            <option value="">Off: the normal design</option>
+            @foreach ($seasons as $key => $label)<option value="{{ $key }}" @selected($season === $key)>{{ $label }}</option>@endforeach
+        </select>
+        <button class="ad-btn primary" type="submit">Save</button>
+        @foreach ($seasons as $key => $label)<a class="ad-btn" href="{{ route('site.home', ['season' => $key]) }}" target="_blank" rel="noopener">Preview {{ $label }} ↗</a>@endforeach
+        <span class="ad-muted ad-small">{{ $season ? 'Live now: '.$seasons[$season].'.' : 'Off now.' }}</span>
+    </form>
+</section>
+
 <form method="POST" action="{{ route('admin.website.reset') }}" id="ws-reset" onsubmit="return confirm('Reset every colour, font and radius to the built-in look?')">@csrf</form>
 <div class="ws-layout">
     <form method="POST" action="{{ route('admin.website.update') }}" class="ad-form ws-form" id="ws-form">
