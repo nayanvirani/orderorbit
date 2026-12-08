@@ -87,18 +87,23 @@ class WebsiteDesignTest extends TestCase
         $this->get('/')->assertSee('family=Bitcount&', false);
     }
 
-    public function test_the_christmas_look_is_switched_on_and_off_from_the_admin(): void
+    public function test_seasonal_looks_are_set_by_country_from_the_admin(): void
     {
         $admin = $this->admin();
-        $this->actingAs($admin)->get('/admin/website')->assertOk()->assertSee('Seasonal look')->assertSee('Off now.');
-        $this->get('/')->assertOk()->assertDontSee('xmas-ribbon', false);
+        $this->actingAs($admin)->get('/admin/website')->assertOk()->assertSee('Seasonal looks')->assertSee("Valentine&#039;s Day · Sweet Pop", false);
 
-        $this->actingAs($admin)->post('/admin/website/season', ['season' => 'christmas'])->assertRedirect();
-        $this->get('/pricing')->assertOk()->assertSee('xmas-ribbon', false)->assertSee('Silent Night', false);
-        $this->actingAs($admin)->get('/admin/website')->assertSee('Live now: Christmas (Silent Night).');
+        $this->actingAs($admin)->post('/admin/website/season', ['rules' => [
+            ['look' => 'christmas-classic', 'countries' => 'US', 'from' => '', 'until' => ''],
+            ['look' => 'christmas-winter-frost', 'countries' => 'GB', 'from' => '', 'until' => ''],
+            ['look' => '', 'countries' => '', 'from' => '', 'until' => ''],
+        ]])->assertRedirect()->assertSessionHas('status', 'Seasonal looks saved (2 rules).');
+        $this->get('/?country=GB')->assertSee('css/seasons/christmas-winter-frost.css', false);
+        $this->get('/?country=US')->assertSee('css/seasons/christmas-classic.css', false);
+        $this->get('/?country=FR')->assertDontSee('xmas-ribbon', false);
+        $this->actingAs($admin)->get('/admin/website')->assertSee('value="GB"', false)->assertSee('Showing');
 
-        $this->actingAs($admin)->post('/admin/website/season', ['season' => ''])->assertRedirect();
-        $this->get('/pricing')->assertOk()->assertDontSee('xmas-ribbon', false);
+        $this->actingAs($admin)->post('/admin/website/season', ['off' => 1])->assertRedirect();
+        $this->get('/?country=GB')->assertDontSee('xmas-ribbon', false);
     }
 
     public function test_reset_returns_to_the_built_in_look(): void

@@ -22,8 +22,10 @@ class WebsiteController extends Controller
             'groups' => SiteTheme::FIELDS,
             'values' => SiteTheme::get(),
             'defaults' => SiteTheme::defaults(),
-            'seasons' => SiteSeason::SEASONS,
-            'season' => SiteSeason::live(),
+            'looks' => SiteSeason::looks(),
+            'festivals' => SiteSeason::FESTIVALS,
+            'seasonRules' => SiteSeason::rules(),
+            'countries' => require resource_path('geo/countries.php'),
         ]);
     }
 
@@ -40,16 +42,21 @@ class WebsiteController extends Controller
             : 'Website design saved. It\'s live on every public page.');
     }
 
-    /** A seasonal look (Christmas) on for every visitor, or off. */
+    /** Seasonal looks: which look each country sees (and when), or all off. */
     public function season(Request $request): RedirectResponse
     {
-        $season = $request->input('season');
-        SiteSeason::setLive(is_string($season) && isset(SiteSeason::SEASONS[$season]) ? $season : null);
-        AuditLog::record('admin.website_season_saved', null, ['season' => SiteSeason::live(), 'by' => $request->user()->email]);
+        if ($request->boolean('off')) {
+            SiteSeason::off();
+            AuditLog::record('admin.website_season_saved', null, ['rules' => [], 'by' => $request->user()->email]);
 
-        return back()->with('status', SiteSeason::live()
-            ? SiteSeason::SEASONS[SiteSeason::live()].' look is live on every public page.'
-            : 'Seasonal look switched off. The website shows its normal design.');
+            return back()->with('status', 'Seasonal looks switched off. The website shows its normal design everywhere.');
+        }
+        $dropped = SiteSeason::saveRules(array_values((array) $request->input('rules', [])));
+        $rules = SiteSeason::rules();
+        AuditLog::record('admin.website_season_saved', null, ['rules' => $rules, 'by' => $request->user()->email]);
+
+        return back()->with('status', ($rules ? 'Seasonal looks saved ('.count($rules).' '.(count($rules) === 1 ? 'rule' : 'rules').').' : 'No seasonal look is set: the website shows its normal design.')
+            .($dropped ? ' Not saved: '.implode(', ', $dropped).'. Countries are two-letter codes such as US, GB or IN.' : ''));
     }
 
     public function reset(Request $request): RedirectResponse

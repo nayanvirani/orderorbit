@@ -6,20 +6,87 @@
     <div class="ad-actions"><a class="ad-btn" href="{{ route('site.home') }}" target="_blank" rel="noopener">View website ↗</a></div>
 </div>
 
+@php($lookSelect = function ($selected) use ($looks, $festivals) {
+    $html = '<option value="">Remove this rule</option>';
+    foreach ($festivals as $f => $fname) {
+        $html .= '<optgroup label="'.e($fname).'">';
+        foreach ($looks as $key => $look) {
+            if ($look['festival'] === $f) {
+                $html .= '<option value="'.e($key).'"'.($selected === $key ? ' selected' : '').'>'.e($fname.' · '.$look['name']).'</option>';
+            }
+        }
+        $html .= '</optgroup>';
+    }
+
+    return $html;
+})
+@php($today = now()->toDateString())
 <section class="ad-card" style="margin-bottom:16px">
-    <h2>Seasonal look</h2>
-    <p class="ad-muted ad-small">Decorations and a festive palette over the design below, on every public page. Preview it first: only your browser sees it.</p>
-    <form method="POST" action="{{ route('admin.website.season') }}" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <h2>Seasonal looks</h2>
+    <p class="ad-muted ad-small">A festive look over the design below, on every public page. Each rule is a look, the countries that see it and, if you like, the dates it shows. Countries come from the visitor's IP, worked out on our own server. Rules for certain countries are checked first, then the ones for everyone. Visitors no rule fits see the normal design.</p>
+    <form method="POST" action="{{ route('admin.website.season') }}" id="season-form">
         @csrf
-        <select name="season" aria-label="Seasonal look">
-            <option value="">Off: the normal design</option>
-            @foreach ($seasons as $key => $label)<option value="{{ $key }}" @selected($season === $key)>{{ $label }}</option>@endforeach
-        </select>
-        <button class="ad-btn primary" type="submit">Save</button>
-        @foreach ($seasons as $key => $label)<a class="ad-btn" href="{{ route('site.home', ['season' => $key]) }}" target="_blank" rel="noopener">Preview {{ $label }} ↗</a>@endforeach
-        <span class="ad-muted ad-small">{{ $season ? 'Live now: '.$seasons[$season].'.' : 'Off now.' }}</span>
+        <div style="overflow-x:auto">
+        <table class="ad-table" style="min-width:820px">
+            <thead><tr><th>Look</th><th>Countries</th><th>From</th><th>Until</th><th>Today</th><th></th></tr></thead>
+            <tbody id="season-rules">
+                @foreach (array_merge($seasonRules, [['look' => '', 'countries' => [], 'from' => null, 'until' => null]]) as $i => $rule)
+                    @php($state = ! $rule['look'] ? '' : (($rule['from'] && $today < $rule['from']) ? 'Starts '.$rule['from'] : (($rule['until'] && $today > $rule['until']) ? 'Ended' : 'Showing')))
+                    <tr data-rule>
+                        <td><select name="rules[{{ $i }}][look]" data-look aria-label="Look">{!! $lookSelect($rule['look']) !!}</select></td>
+                        <td><input type="text" name="rules[{{ $i }}][countries]" value="{{ implode(', ', $rule['countries']) }}" placeholder="Everyone" data-countries maxlength="400" style="width:180px" aria-label="Countries" title="Two-letter codes, e.g. US, CA. Empty: everyone."></td>
+                        <td><input type="date" name="rules[{{ $i }}][from]" value="{{ $rule['from'] }}" aria-label="From"></td>
+                        <td><input type="date" name="rules[{{ $i }}][until]" value="{{ $rule['until'] }}" aria-label="Until"></td>
+                        <td class="ad-small">@if ($state === 'Showing')<span class="ad-badge ok">Showing</span>@elseif ($state)<span class="ad-muted">{{ $state }}</span>@endif</td>
+                        <td><a class="ad-btn link" href="#" data-preview target="_blank" rel="noopener">Preview ↗</a></td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+        </div>
+        <p class="ad-muted ad-small">Countries: two-letter codes separated by commas, e.g. <code>US, CA</code> or <code>GB, IE</code>; leave empty for everyone. Dates are optional and include both days.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            <button class="ad-btn" type="button" id="season-add">Add a rule</button>
+            <button class="ad-btn primary" type="submit">Save seasonal looks</button>
+            <button class="ad-btn danger" type="submit" name="off" value="1" onclick="return confirm('Switch every seasonal look off?')">Switch all off</button>
+        </div>
     </form>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid #eceef4">
+        <span class="ad-small"><strong>See it as a visitor from</strong></span>
+        <input type="text" id="season-as" list="season-countries" maxlength="2" placeholder="US" style="width:70px;text-transform:uppercase" aria-label="Country code">
+        <a class="ad-btn" href="#" id="season-as-go" target="_blank" rel="noopener">Open website ↗</a>
+        <span class="ad-muted ad-small">Shows what that country sees today with the saved rules. Only your browser; the bar has an Exit link.</span>
+    </div>
+    <datalist id="season-countries">@foreach ($countries as $code => $name)<option value="{{ $code }}">{{ $name }}</option>@endforeach</datalist>
 </section>
+<script>
+(function () {
+    var home = @json(route('site.home'));
+    var body = document.getElementById('season-rules');
+    function wire(row) {
+        var link = row.querySelector('[data-preview]');
+        function update() {
+            var look = row.querySelector('[data-look]').value;
+            var country = (row.querySelector('[data-countries]').value.split(/[\s,;]+/)[0] || '').toUpperCase();
+            link.style.visibility = look ? 'visible' : 'hidden';
+            link.href = home + '?season=' + encodeURIComponent(look) + (/^[A-Z]{2}$/.test(country) ? '&country=' + country : '');
+        }
+        row.addEventListener('input', update); row.addEventListener('change', update); update();
+    }
+    Array.prototype.forEach.call(body.querySelectorAll('[data-rule]'), wire);
+    document.getElementById('season-add').addEventListener('click', function () {
+        var rows = body.querySelectorAll('[data-rule]');
+        if (rows.length >= {{ \App\Support\SiteSeason::MAX_RULES }}) return;
+        var row = rows[rows.length - 1].cloneNode(true), n = rows.length;
+        row.querySelectorAll('[name]').forEach(function (el) { el.name = el.name.replace(/rules\[\d+\]/, 'rules[' + n + ']'); el.value = ''; });
+        row.querySelector('td:nth-child(5)').innerHTML = '';
+        body.appendChild(row); wire(row);
+    });
+    var as = document.getElementById('season-as'), go = document.getElementById('season-as-go');
+    function asUpdate() { var c = as.value.trim().toUpperCase(); go.href = home + (/^[A-Z]{2}$/.test(c) ? '?country=' + c : '?season=off'); }
+    as.addEventListener('input', asUpdate); asUpdate();
+})();
+</script>
 
 <form method="POST" action="{{ route('admin.website.reset') }}" id="ws-reset" onsubmit="return confirm('Reset every colour, font and radius to the built-in look?')">@csrf</form>
 <div class="ws-layout">
