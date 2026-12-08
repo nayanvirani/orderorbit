@@ -226,7 +226,7 @@ class InsightsReportsTest extends TestCase
         $this->shop();
         // An order an older pixel recorded without a visit.
         \App\Models\AnalyticsEvent::create(['store_id' => $this->store->id, 'event' => 'order', 'name' => 'checkout_completed', 'visitor_id' => 'old', 'customer_id' => '700',
-            'order_ref' => 'gid://shopify/Order/1', 'value' => 50, 'occurred_at' => now()->subDay()]);
+            'order_ref' => 'gid://shopify/Order/1', 'value' => 50, 'occurred_at' => now()]);
         // Half-built visits from a run that stopped are replaced, not added to.
         DB::table('analytics_sessions')->where('session_id', 's2')->update(['pageviews' => 99]);
         DB::table('platform_settings')->updateOrInsert(['key' => 'insights_backfill'], ['value' => json_encode(['until' => (int) DB::table('analytics_events')->max('id')]), 'created_at' => now()]);

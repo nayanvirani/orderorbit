@@ -65,10 +65,14 @@ class SessionToken
             return $claims;
         }
 
-        $destHost = parse_url($claims['dest'] ?? '', PHP_URL_HOST);
-        $issHost = parse_url($claims['iss'] ?? '', PHP_URL_HOST);
+        // Admin tokens only: dest is exactly https://{shop} and iss exactly https://{shop}/admin.
+        // Tokens Shopify issues to extensions (checkout, customer accounts, POS…) are signed with
+        // the same secret, so a host match alone would let one reach admin-only routes.
+        $dest = $claims['dest'] ?? null;
+        $destHost = is_string($dest) ? parse_url($dest, PHP_URL_HOST) : null;
 
-        if (! $destHost || $destHost !== $issHost || ! ShopDomain::isValid($destHost)) {
+        if (! $destHost || ! ShopDomain::isValid($destHost) || $dest !== "https://{$destHost}"
+            || ($claims['iss'] ?? null) !== "https://{$destHost}/admin") {
             throw new InvalidSessionToken('Invalid shop.');
         }
 

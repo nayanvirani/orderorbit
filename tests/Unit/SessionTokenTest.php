@@ -55,6 +55,34 @@ class SessionTokenTest extends TestCase
         $this->verifier()->decode($this->token(['iss' => 'https://evil.com/admin', 'dest' => 'https://evil.com']));
     }
 
+    /** @return array<string, array{0: array}> */
+    public static function notAdminTokens(): array
+    {
+        return [
+            'extension token (bare dest, no iss)' => [['iss' => null, 'dest' => 'demo.myshopify.com']],
+            'issuer without /admin' => [['iss' => 'https://demo.myshopify.com']],
+            'issuer with another path' => [['iss' => 'https://demo.myshopify.com/checkout']],
+            'issuer with a longer path' => [['iss' => 'https://demo.myshopify.com/admin/x']],
+            'destination with a path' => [['dest' => 'https://demo.myshopify.com/admin']],
+            'plain http' => [['iss' => 'http://demo.myshopify.com/admin', 'dest' => 'http://demo.myshopify.com']],
+        ];
+    }
+
+    /** @dataProvider notAdminTokens */
+    #[\PHPUnit\Framework\Attributes\DataProvider('notAdminTokens')]
+    public function test_admin_routes_need_the_exact_admin_issuer_and_destination(array $claims): void
+    {
+        $this->expectException(InvalidSessionToken::class);
+
+        $this->verifier()->decode($this->token($claims));
+    }
+
+    public function test_extension_tokens_are_accepted_only_where_asked_for(): void
+    {
+        $claims = $this->verifier()->decode($this->token(['iss' => null, 'dest' => 'demo.myshopify.com', 'sub' => 'gid://shopify/Customer/1']), extension: true);
+        $this->assertSame('demo.myshopify.com', $claims['dest']);
+    }
+
     private function verifier(): SessionToken
     {
         return new SessionToken(self::KEY, self::SECRET);
