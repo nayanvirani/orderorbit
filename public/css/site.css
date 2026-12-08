@@ -559,12 +559,12 @@ table.compare { width: 100%; min-width: 760px; border-collapse: collapse; font-s
 @media (max-width: 720px) { .journey-panel { padding: 20px; } }
 
 /* Feature pages */
-.feature-hero { padding: 72px 0 0; }
+.feature-hero { padding: 72px 0 64px; }
 .feature-hero .wrap { display: flex; flex-direction: column; gap: 22px; }
 .feature-hero h1 { max-width: 900px; font-size: clamp(38px, 4.8vw, 62px); }
-.feature-hero .stage { margin-top: 28px; padding: 32px 32px 0; border-radius: 28px 28px 0 0; background: linear-gradient(180deg, color-mix(in srgb, var(--c-accent) 12%, var(--c-surface)), var(--c-bg)); border: 1px solid var(--c-line); border-bottom: 0; }
+.feature-hero .stage { margin-top: 28px; padding: 32px; border-radius: 28px; background: linear-gradient(180deg, color-mix(in srgb, var(--c-accent) 12%, var(--c-surface)), var(--c-bg)); border: 1px solid var(--c-line); }
 .feature-hero .stage .visual { max-width: 1080px; margin: 0 auto; }
-@media (max-width: 720px) { .feature-hero .stage { padding: 16px 12px 0; border-radius: 20px 20px 0 0; } }
+@media (max-width: 720px) { .feature-hero { padding: 48px 0 40px; } .feature-hero .stage { margin-top: 12px; padding: 12px; border-radius: 20px; } }
 .highlights { display: flex; flex-wrap: wrap; gap: 8px; }
 .highlights span { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 999px; background: var(--c-surface); border: 1px solid var(--c-line); color: var(--c-heading); font-size: 14px; font-weight: 500; }
 .highlights .i { width: 16px; height: 16px; color: var(--c-success); stroke-width: 2.5; }
