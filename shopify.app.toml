@@ -46,5 +46,9 @@ use_legacy_install_flow = false
 [auth]
 redirect_urls = [ "https://growvia.orderorbit.space/auth/callback" ]
 
+[network_access]
+# Storefront code (theme app extension) only calls Growvia's own server: the Sales pop feed.
+allowed_sources = [ "https://growvia.orderorbit.space" ]
+
 [pos]
 embedded = false
