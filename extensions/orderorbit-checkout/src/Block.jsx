@@ -7,7 +7,7 @@
 import '@shopify/ui-extensions/preact';
 import { render } from 'preact';
 import { createContext } from 'preact';
-import { useContext, useEffect, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { applyLook, assign, boxStyle, choose, fill, imageStyle, numericId, pageFor, progress } from './select.js';
 
 export default async () => {
@@ -152,6 +152,7 @@ const columns = (n) => Array(Math.max(1, n)).fill('1fr').join(' ');
 
 function cartLines() {
   return (shopify.lines?.value || []).map((l) => ({
+    id: l.id,
     quantity: l.quantity,
     amount: Number(l.cost?.totalAmount?.value?.amount ?? l.cost?.totalAmount?.amount ?? 0),
     attributes: l.attributes || [],
@@ -215,8 +216,54 @@ function ShippingProgress({ exp, c, payload }) {
   );
 }
 
+/**
+ * Free gifts set to "Add automatically": the gift is added once the cart reaches its threshold and
+ * removed when it drops below. Gifts are only ever free at or above the threshold anyway (Growvia's
+ * discount checks it at checkout); this keeps the cart itself right. In another currency than the
+ * store's the threshold can't be compared here, so a gift is then only removed once it stops being free.
+ */
+function useGiftSync(payload) {
+  const tried = useRef({});
+  const busy = useRef(false);
+  const lines = shopify.lines?.value;
+  useEffect(() => {
+    const gifts = payload?.gifts;
+    if (!gifts || !payload.gift_auto || !shopify.applyCartLinesChange || busy.current) return;
+    const all = cartLines();
+    const st = progress(gifts, all, (m) => m.reward === 'gift' || m.reward === 'choice');
+    const currency = shopify.cost?.totalAmount?.value?.currencyCode;
+    const same = !payload.currency || !currency || currency === payload.currency;
+    const reached = new Set(st.reached.map((m) => String(m.index)));
+    const attr = (l, k) => (l.attributes.find((a) => a.key === k) || {}).value;
+    const giftLines = all.filter((l) => attr(l, '_oo_offer') === gifts.id && attr(l, '_oo_gift') != null);
+
+    const drop = giftLines.find((l) => (same ? !reached.has(String(attr(l, '_oo_gift'))) : l.amount > 0) && !tried.current['-' + l.id + ':' + l.quantity]);
+    const auto = (gifts.content?.settings?.claim || 'auto') === 'auto' && same && shopify.instructions?.value?.lines?.canAddCartLine !== false;
+    const add = auto && st.reached.find((m) => m.reward === 'gift' && (m.products || [])[0]?.variant_id && st.claimed.indexOf(String(m.index)) === -1 && !tried.current['+' + m.index]);
+    if (!drop && !add) return;
+
+    busy.current = true;
+    const change = drop
+      ? (tried.current['-' + drop.id + ':' + drop.quantity] = true, { type: 'removeCartLine', id: drop.id, quantity: drop.quantity })
+      : (tried.current['+' + add.index] = true, {
+          type: 'addCartLine',
+          merchandiseId: 'gid://shopify/ProductVariant/' + numericId(add.products[0].variant_id),
+          quantity: add.quantity || 1,
+          attributes: [{ key: '_oo_offer', value: gifts.id }, { key: '_oo_gift', value: String(add.index) }],
+        });
+    shopify.applyCartLinesChange(change)
+      .then((result) => {
+        // Reaching the threshold again later adds it again.
+        if (drop && result.type === 'success') delete tried.current['+' + attr(drop, '_oo_gift')];
+      })
+      .catch(() => {})
+      .finally(() => { busy.current = false; });
+  }, [lines, payload]);
+}
+
 function FreeGift({ exp, c, payload }) {
   const [status, setStatus] = useState('');
+  useGiftSync(payload);
   if (!payload?.gifts) return null;
   const st = progress(payload.gifts, cartLines(), (m) => m.reward === 'gift' || m.reward === 'choice');
   if (!st.milestones.length) return null;
