@@ -89,8 +89,8 @@ function StaffAccess({ data }) {
   const [people, setPeople] = useState(data.people);
   const [error, setError] = useState(null);
   const modules = Object.entries(data.modules).filter(([k]) => k !== 'profit' || data.profit);
-  const seeing = people.filter((p) => p.access.profit).length;
-  const [, limit] = data.seats;
+  const staffSeeing = people.filter((p) => !p.owner && p.access.profit).length;
+  const free = data.staffSeats;
   const flip = (id, key, value) => setPeople((ps) => ps.map((p) => (p.id === id ? (key === 'weekly_email' ? { ...p, weekly_email: value } : { ...p, access: { ...p.access, [key]: value } }) : p)));
   const save = async () => {
     const r = await submit(route('app.settings.users.access'), {
@@ -102,7 +102,14 @@ function StaffAccess({ data }) {
   return (
     <s-section heading="Staff access">
       <s-paragraph>Choose which parts of Growvia each staff member can open. Cost and profit numbers can stay with the owner. The store owner always has full access.</s-paragraph>
-      {data.profit && <s-paragraph><b>{data.plan} plan: {seeing} of {limit === null ? 'unlimited' : limit} {limit === 1 ? 'person' : 'people'} can see profit.</b></s-paragraph>}
+      {data.profit && (
+        <s-paragraph>
+          <b>{data.plan} plan: </b>
+          {free === null ? 'owners always see profit, and you can share it with any staff member.'
+            : free === 0 ? 'owners always see profit. Upgrade to share it with staff.'
+            : `owners always see profit; ${staffSeeing} of ${free} staff ${free === 1 ? 'seat' : 'seats'} used.`}
+        </s-paragraph>
+      )}
       <div className="oo-scroll">
         <table className="oo-table stack">
           <thead><tr><th>Staff member</th>{modules.map(([k, l]) => <th key={k}>{l}</th>)}{data.profit && <th>Weekly email</th>}</tr></thead>

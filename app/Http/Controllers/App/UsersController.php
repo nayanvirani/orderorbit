@@ -37,7 +37,7 @@ class UsersController extends Controller
                     'access' => collect(\App\Support\StaffAccess::MODULES)->mapWithKeys(fn ($m, $k) => [$k => \App\Support\StaffAccess::can($u, $k)])->all(),
                     'weekly_email' => (bool) $u->weekly_email,
                 ])->values()->all(),
-                'seats' => \App\Support\StaffAccess::profitSeats($store),
+                'staffSeats' => \App\Support\StaffAccess::staffProfitSeats($store),
                 'plan' => config('shopify.billing.plans.'.$store->effectivePlan().'.name'),
                 'profit' => \App\Support\Features::enabled('profit', $store),
             ],
@@ -47,17 +47,24 @@ class UsersController extends Controller
     /** Staff access (G28): {user id: {module: bool}}; owners always keep everything. */
     public function access(Request $request, Store $store): RedirectResponse
     {
-        $data = $request->validate(['access' => ['required', 'array'], 'access.*' => ['array'], 'access.*.*' => ['boolean'], 'weekly' => ['array'], 'weekly.*' => ['boolean']]);
+        $data = $request->validate(['access' => ['sometimes', 'array'], 'access.*' => ['array'], 'access.*.*' => ['boolean'], 'weekly' => ['sometimes', 'array'], 'weekly.*' => ['boolean']]);
         $modules = array_keys(\App\Support\StaffAccess::MODULES);
         $users = $store->users()->whereNull('disabled_at')->get()->keyBy('id');
-        $profit = 0;
+        // Owners always see profit and can't be turned off, so they never block a save:
+        // the plan's seats left after the owners are what staff can be given.
+        $staff = 0;
         foreach ($users as $id => $u) {
+            if ($u->role === 'owner') {
+                continue;
+            }
             $wanted = array_intersect_key((array) ($data['access'][$id] ?? []), array_flip($modules));
-            $profit += $u->role === 'owner' || ($wanted['profit'] ?? \App\Support\StaffAccess::can($u, 'profit')) ? 1 : 0;
+            $staff += ($wanted['profit'] ?? \App\Support\StaffAccess::can($u, 'profit')) ? 1 : 0;
         }
-        $limit = $store->planLimit('profit_viewers');
-        if ($limit !== null && $profit > $limit) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['access' => "Your plan lets {$limit} ".($limit === 1 ? 'person' : 'people').' see profit. Turn it off for someone, or upgrade for more.']);
+        $free = \App\Support\StaffAccess::staffProfitSeats($store, $users);
+        if ($free !== null && $staff > $free) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['access' => $free === 0
+                ? 'Your plan lets only the store owners see profit. Upgrade to share it with staff.'
+                : "Your plan lets {$free} staff ".($free === 1 ? 'member' : 'members').' see profit. Turn it off for someone, or upgrade for more.']);
         }
         foreach ($users as $id => $u) {
             $changes = [];

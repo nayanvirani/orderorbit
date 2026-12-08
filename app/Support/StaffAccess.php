@@ -48,12 +48,16 @@ class StaffAccess
         return null;
     }
 
-    /** People who can see profit now, and how many the plan allows (null = unlimited). */
-    public static function profitSeats(Store $store): array
+    /** Profit seats left for staff once every owner is counted; null = no limit. */
+    public static function staffProfitSeats(Store $store, ?\Illuminate\Support\Collection $users = null): ?int
     {
-        $users = $store->users()->whereNull('disabled_at')->get();
+        $limit = $store->planLimit('profit_viewers');
+        if ($limit === null) {
+            return null;
+        }
+        $users ??= $store->users()->whereNull('disabled_at')->get();
 
-        return [$users->filter(fn ($u) => self::can($u, 'profit'))->count(), $store->planLimit('profit_viewers')];
+        return max(0, $limit - $users->where('role', 'owner')->count());
     }
 
     /** The store owner's first name, for "ask your store owner, Maya". */

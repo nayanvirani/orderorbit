@@ -56,13 +56,31 @@ class ProfitStaffAndInsightsTest extends TestCase
 
         $this->page('/app/profit', $leo)->assertStatus(403)->assertJsonPath('component', 'private')->assertJsonPath('props.module', 'Profit and costs');
         $this->page('/app/cro', $leo)->assertOk();
-        $this->page('/app/settings/users', $owner)->assertJsonPath('props.staffAccess.seats', [1, 2]);
+        $this->page('/app/settings/users', $owner)->assertJsonPath('props.staffAccess.staffSeats', 1);
 
         // Two people besides the owner is over Starter's 2.
         $this->send('/app/settings/users/access', ['access' => [$leo->id => ['profit' => true], $ravi->id => ['profit' => true]]], $owner)->assertStatus(422);
         $this->send('/app/settings/users/access', ['access' => [$leo->id => ['profit' => true, 'offers' => false]]], $owner)->assertOk();
         $this->page('/app/profit', $leo)->assertOk()->assertJsonPath('component', 'profit/dashboard');
         $this->page('/app/cro', $leo)->assertStatus(403)->assertJsonPath('props.module', 'Offers and widgets');
+    }
+
+    public function test_owners_never_block_saving_staff_access(): void
+    {
+        $store = $this->store('free'); // 1 person may see profit
+        $owner = $this->member($store, 'owner');
+        $second = $this->member($store, 'owner');
+
+        // Only owners: nothing but weekly emails to send, and two owners over the plan's 1 is fine.
+        $this->page('/app/settings/users', $owner)->assertJsonPath('props.staffAccess.staffSeats', 0);
+        $this->send('/app/settings/users/access', ['weekly' => [$owner->id => false, $second->id => true]], $owner)->assertOk();
+        $this->assertFalse((bool) $owner->fresh()->weekly_email);
+        $this->assertTrue((bool) $second->fresh()->weekly_email);
+
+        // Staff can't be given profit once the owners fill the plan.
+        $leo = $this->member($store, 'staff');
+        $this->send('/app/settings/users/access', ['access' => [$leo->id => ['profit' => true]]], $owner)->assertStatus(422);
+        $this->send('/app/settings/users/access', ['access' => [$leo->id => ['offers' => true]]], $owner)->assertOk();
     }
 
     public function test_sales_insights_read_the_same_numbers_as_profit(): void
