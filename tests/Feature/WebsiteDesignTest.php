@@ -43,7 +43,7 @@ class WebsiteDesignTest extends TestCase
             ->assertSee('--c-bg: #faf9fe', false)
             ->assertSee('--c-accent: #5b45f0', false)
             ->assertSee('--f-heading: "Roboto"', false)
-            ->assertSee('family=Roboto:ital,wght@0,300', false);
+            ->assertSee('family=Roboto:ital,wght@0,400..800', false);
     }
 
     public function test_a_saved_design_reaches_every_public_page(): void

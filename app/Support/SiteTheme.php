@@ -188,7 +188,7 @@ class SiteTheme
         $theme = self::get();
         $queries = (array) (self::saved()['font_queries'] ?? []);
         $families = array_unique([$theme['font_heading'], $theme['font_body'], $theme['font_label']]);
-        $default = 'Roboto:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400;1,500';
+        $default = 'Roboto:ital,wght@0,400..800;1,400..500';
 
         return 'https://fonts.googleapis.com/css2?'.implode('&', array_map(fn ($f) => 'family='.($queries[$f] ?? ($f === 'Roboto' ? $default : str_replace(' ', '+', $f))), $families)).'&display=swap';
     }

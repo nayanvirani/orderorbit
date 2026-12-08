@@ -1,5 +1,5 @@
 # FrankenPHP / Caddy, as Railpack configured it. CADDY_SERVER_EXTRA_DIRECTIVES (Railway variable)
-# adds the static-file cache headers.
+# can add more; versioned assets get long cache headers below.
 {
 	admin off
 	persist_config off
@@ -24,6 +24,17 @@
 	root * /app/public
 
 	encode zstd br gzip
+
+	# Versioned assets (?v=filemtime) and hashed SPA bundles never change at the same URL.
+	@versioned {
+		path *.css *.js *.woff2 *.svg *.webp *.png *.jpg *.ico
+		query v=*
+	}
+	header @versioned Cache-Control "public, max-age=31536000, immutable"
+	@spa path /spa/assets/*
+	header @spa Cache-Control "public, max-age=31536000, immutable"
+	@static path /images/* /brand/* /favicon*
+	header @static ?Cache-Control "public, max-age=604800"
 
 	file_server {
 		hide .git
