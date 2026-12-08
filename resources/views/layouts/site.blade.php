@@ -44,13 +44,11 @@
     <link rel="stylesheet" href="{{ asset('css/site.css') }}?v={{ filemtime(public_path('css/site.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/mockups.css') }}?v={{ filemtime(public_path('css/mockups.css')) }}">
     @include('site.partials.theme')
-    @include('site.partials.season', ['part' => 'head'])
     @stack('head')
 </head>
 <body>
     @include('site.partials.icons')
     @php($menu = $site['menu'])
-    @include('site.partials.season', ['part' => 'top'])
 
     <header class="site-header" data-header>
         <div class="wrap header-inner">
