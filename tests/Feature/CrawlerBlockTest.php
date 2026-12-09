@@ -72,7 +72,9 @@ class CrawlerBlockTest extends TestCase
             ->assertSee('content="noindex, nofollow, noai, noimageai"', false);
 
         $robots = $this->get('/robots.txt')->assertOk()->assertHeader('Content-Type', 'text/plain; charset=UTF-8')->getContent();
-        $this->assertStringContainsString("User-agent: GPTBot\n", $robots);
+        // Refused by the server, so not named: robots.txt doesn't say who is blocked.
+        $this->assertStringNotContainsString('GPTBot', $robots);
+        $this->assertStringNotContainsString('#', $robots);
         $this->assertStringContainsString("User-agent: facebookexternalhit\n", $robots);
         $this->assertStringContainsString("User-agent: *\nDisallow: /\n", $robots);
         $this->assertStringNotContainsString('Sitemap:', $robots);
@@ -94,7 +96,7 @@ class CrawlerBlockTest extends TestCase
         $this->get('/', ['User-Agent' => self::AI])->assertForbidden();
 
         $robots = $this->get('/robots.txt')->getContent();
-        $this->assertStringContainsString("User-agent: Bingbot\n", $robots);
+        $this->assertStringNotContainsString('Bingbot', $robots);
         $this->assertStringNotContainsString("User-agent: Googlebot\n", $robots);
         $this->assertStringContainsString("User-agent: *\nDisallow: /app\nDisallow: /admin\n", $robots);
         $this->assertStringContainsString('Sitemap: ', $robots);
@@ -108,11 +110,13 @@ class CrawlerBlockTest extends TestCase
         $this->get('/', ['User-Agent' => 'EvilScraper/1.0'])->assertForbidden();
         $this->get('/', ['User-Agent' => 'Mozilla/5.0+(compatible; UptimeRobot/2.0; http://www.uptimerobot.com/)'])->assertOk();
         $this->get('/', ['User-Agent' => 'curl/8.4.0'])->assertOk(); // scraping tools allowed here
-        $this->assertStringContainsString("User-agent: EvilScraper\n", $this->get('/robots.txt')->getContent());
+        $this->assertStringNotContainsString('EvilScraper', $this->get('/robots.txt')->getContent());
 
         // robots.txt and tags only: nothing refused on the server, and no noai tag.
         $this->save($admin, '/admin/crawlers', $this->blocking(['ai'], ['enforce' => '0', 'noai' => '0']));
         $this->get('/', ['User-Agent' => self::AI])->assertOk()->assertHeader('X-Robots-Tag', 'index, follow'); // search engines allowed in this step
+        // Not refused on the server: robots.txt is all that keeps them out, so they're named there.
+        $this->assertStringContainsString("User-agent: GPTBot\n", $this->get('/robots.txt')->getContent());
 
         $this->save($admin, '/admin/crawlers/reset');
         $this->assertSame(Crawlers::defaults(), Crawlers::settings());

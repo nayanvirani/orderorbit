@@ -318,7 +318,9 @@ class Crawlers
     public static function robotsTxt(string $sitemap): string
     {
         $s = self::settings();
-        $out = ["# Growvia - crawler rules (set in the Internal Admin: Crawlers & SEO)", ''];
+        // No comments, and blocked bots aren't named while the server refuses them anyway (enforce):
+        // the file shouldn't tell anyone which bots are kept out.
+        $out = [];
         $denied = [];
         $allowed = [];
         foreach (self::GROUPS as $key => $group) {
@@ -334,10 +336,8 @@ class Crawlers
                 $denied['Extra blocked user agents'][] = $agent;
             }
         }
-        if ($denied) {
-            $out[] = '# Blocked';
-            foreach ($denied as $label => $bots) {
-                $out[] = '# '.$label;
+        if ($denied && ! $s['enforce']) {
+            foreach ($denied as $bots) {
                 foreach ($bots as $bot) {
                     $out[] = 'User-agent: '.$bot;
                 }
@@ -347,7 +347,6 @@ class Crawlers
         }
         $paths = fn () => array_map(fn ($p) => 'Disallow: '.$p, self::hiddenPaths($s));
         if (self::searchOpen($s)) {
-            $out[] = '# Everyone else';
             $out[] = 'User-agent: *';
             array_push($out, ...$paths());
             $out[] = '';
@@ -356,7 +355,6 @@ class Crawlers
             // Closed to crawlers: name the allowed ones (link previews, any allowed bot) first.
             $named = array_merge(...array_values($allowed ?: [[]]));
             if ($named) {
-                $out[] = '# Allowed';
                 foreach ($named as $bot) {
                     $out[] = 'User-agent: '.$bot;
                 }
@@ -364,7 +362,6 @@ class Crawlers
                 array_push($out, ...$paths());
                 $out[] = '';
             }
-            $out[] = '# Everyone else, search engines included';
             $out[] = 'User-agent: *';
             $out[] = 'Disallow: /';
         }
