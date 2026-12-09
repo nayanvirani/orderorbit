@@ -94,7 +94,13 @@
       if (!list.length) return null;
       var ref = list[0].price;
       var del = OrderOrbit.bundleTiers && c.tiers && c.tiers.delivery && c.tiers.delivery.enabled;
-      return '<div class="oo-body oo-bundle oo-bk-' + h.esc(c.settings.skin || 'mixtiers') + ' oo-mt oo-mt-l-' + m.layout + '" style="' + B.vars(exp.design || {}) + '--mt-cd:' + m.columns_desktop + ';--mt-cm:' + m.columns_mobile + '">' +
+      // Layout and columns come from "Layout and position", like every bundle; the older Items setting
+      // (m.layout, m.columns_*) is only the fallback for bundles saved before that.
+      var s = c.settings;
+      var lay = { vertical: 'list', horizontal: 'row', grid: 'grid' }[s.layout] || m.layout;
+      var col = function (v, d) { return Number(v) > 0 ? Number(v) : d; };
+      var cd = col(s.columns_desktop, m.columns_desktop), cm = col(s.columns_mobile, m.columns_mobile);
+      return '<div class="oo-body oo-bundle oo-bk-' + h.esc(s.skin || 'mixtiers') + ' oo-mt oo-mt-l-' + lay + '" style="' + B.vars(exp.design || {}) + '--mt-cd:' + cd + ';--mt-ct:' + col(s.columns_tablet, cd) + ';--mt-cm:' + cm + '">' +
         B.header(c.settings) + (m.show_tiers === false ? '' : tierBox(m, ctx, B, ref)) +
         '<div class="oo-mt-items">' + list.map(function (it, j) { return tile(it, j, m, ctx, B); }).join('') + '</div>' +
         '<p class="oo-mt-nudge" data-oo-mt-nudge' + (m.show_nudge === false ? ' hidden' : '') + '></p>' +

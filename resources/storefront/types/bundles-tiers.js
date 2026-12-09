@@ -74,13 +74,17 @@
     var holidays = String(d.holidays || '').split(',').map(function (x) { return x.trim(); });
     var off = function (t) { var w = new Date(t).getUTCDay(); return (d.skip_weekends && (w === 0 || w === 6)) || holidays.indexOf(new Date(t).toISOString().slice(0, 10)) !== -1; };
     while (off(day)) day += DAY;
-    for (var n = Number(d.max_days || 0); n > 0;) { day += DAY; if (!off(day)) n--; }
-    var date = new Date(day);
-    var dd = date.getUTCDate();
-    var th = dd % 10 === 1 && dd !== 11 ? 'st' : dd % 10 === 2 && dd !== 12 ? 'nd' : dd % 10 === 3 && dd !== 13 ? 'rd' : 'th';
+    // The date after n working days, as "Dec 12th".
+    var after = function (n) {
+      var t = day;
+      for (n = Number(n || 0); n > 0;) { t += DAY; if (!off(t)) n--; }
+      var date = new Date(t), dd = date.getUTCDate();
+      var th = dd % 10 === 1 && dd !== 11 ? 'st' : dd % 10 === 2 && dd !== 12 ? 'nd' : dd % 10 === 3 && dd !== 13 ? 'rd' : 'th';
+      return '<b class="oo-tdate">' + MONTHS[date.getUTCMonth()] + ' ' + dd + th + '</b>';
+    };
     if (left <= 0) left += 1440;
     var time = (left >= 60 ? Math.floor(left / 60) + 'h ' : '') + (left % 60) + 'm';
-    return h.esc(d.text || '').replace('{date}', '<b class="oo-tdate">' + MONTHS[date.getUTCMonth()] + ' ' + dd + th + '</b>').replace('{time}', '<b>' + time + '</b>');
+    return h.esc(d.text || '').replace('{from}', after(d.min_days)).replace('{date}', after(d.max_days)).replace('{time}', '<b>' + time + '</b>');
   }
 
   // Each gift once, with the first offer that includes it; then free shipping from its offer on.

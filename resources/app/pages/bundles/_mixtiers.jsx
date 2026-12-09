@@ -105,11 +105,7 @@ export default function MixTiersPanel() {
       </Card>
 
       <Card title="Display">
-        <Row>
-          <F path={`${p}.layout`} label="Items" type="select" options={{ grid: 'Grid', list: 'List with steppers', row: 'Row (swipe)' }} />
-          <F path={`${p}.tier_style`} label="Tiers as" type="select" options={{ slider: 'Slider', cards: 'Cards' }} />
-        </Row>
-        {m.layout === 'grid' && <Row><F path={`${p}.columns_desktop`} label="Columns on desktop" type="number" min={2} max={6} /><F path={`${p}.columns_mobile`} label="Columns on mobile" type="number" min={1} max={4} /></Row>}
+        <F path={`${p}.tier_style`} label="Tiers as" type="select" options={{ slider: 'Slider', cards: 'Cards' }} help="How the items show (grid, list or swipe row) and how many columns: Layout and position." />
         <Row><F path={`${p}.best_label`} label="Ribbon on the tiers" max={24} placeholder="BEST OFFER" /><F path={`${p}.first_label`} label="First step" max={24} /></Row>
         <F path="settings.button_text" label="Add to cart button" max={40} />
       </Card>
