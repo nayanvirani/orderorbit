@@ -179,6 +179,11 @@
     // Priced as the main product, it's added (it's what the bundle costs); otherwise it only names the bundle line.
     if (m && tag) items = exp.content.settings.price_from === 'main' ? [{ id: m.id, quantity: 1, properties: { _oo_bundle: tag, _oo_main: '1' } }].concat(items)
       : items.map(function (i) { return (i.properties || {})._oo_bundle === tag ? Object.assign({}, i, { properties: Object.assign({}, i.properties, { _oo_parent: String(h.numericId(m.id)) }) }) : i; });
+    // A quantity offer with gifts: one line of the product, which the cart transform expands into its units
+    // (offer price) and its gifts ($0), so the gifts sit inside it. _oo_units: units per line; _oo_gifts: "variant:qty,...".
+    var ix = tag && tag.split('|')[1], of = /^\d+$/.test(ix) && (exp.content.offers || [])[ix];
+    var paid = items.filter(function (i) { return !(i.properties || {})._oo_gift; }), gf = items.filter(function (i) { return (i.properties || {})._oo_gift; });
+    if (of && of.kind !== 'multi' && gf.length && paid.length === 1 && !paid[0].selling_plan) items = [{ id: paid[0].id, quantity: 1, properties: Object.assign({}, paid[0].properties, { _oo_units: String(paid[0].quantity), _oo_gifts: gf.map(function (g) { return h.numericId(g.id) + ':' + g.quantity; }).join(',') }) }];
     if (ctx.preview) { status(rootEl, 'Preview: adds ' + items.reduce(function (n, i) { return n + i.quantity; }, 0) + ' item(s) to the cart.'); return Promise.resolve(false); }
 
     var label = btn ? btn.innerHTML : '';

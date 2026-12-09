@@ -31,7 +31,8 @@
             },
             "sellingPlanAllocation": null,
             "version": null,
-            "free": null
+            "free": null,
+            "units": null
           },
           {
             "id": "gid://shopify/CartLine/1",
@@ -58,7 +59,8 @@
             },
             "sellingPlanAllocation": null,
             "version": null,
-            "free": null
+            "free": null,
+            "units": null
           },
           {
             "id": "gid://shopify/CartLine/2",
@@ -85,7 +87,8 @@
             },
             "sellingPlanAllocation": null,
             "version": null,
-            "free": null
+            "free": null,
+            "units": null
           }
         ],
         "tests": null

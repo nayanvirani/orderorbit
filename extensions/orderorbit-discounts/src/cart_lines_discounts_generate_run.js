@@ -175,7 +175,7 @@ const RULES = {
     });
     const groups = {};
     lines.forEach((line) => {
-      if (line.bundle && line.bundle.indexOf(offer.id + '|') === 0 && sameVersion(line, offer)) (groups[line.bundle] = groups[line.bundle] || []).push(line);
+      if (line.bundle && !line.expanded && line.bundle.indexOf(offer.id + '|') === 0 && sameVersion(line, offer)) (groups[line.bundle] = groups[line.bundle] || []).push(line);
     });
     const found = [];
     for (const [tag, group] of Object.entries(groups)) {
@@ -285,6 +285,8 @@ export function cartLinesDiscountsGenerateRun(input) {
       giftIndex: line.gift?.value ?? null,
       sub: !!line.sellingPlanAllocation,
       free: line.free?.value || null,
+      // A quantity offer line the cart transform expanded (it priced it): no bundle discount on top.
+      expanded: !!line.units?.value,
       variant: line.merchandise.id,
       unit: Number(line.cost.amountPerQuantity.amount),
     }));

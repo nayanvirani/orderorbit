@@ -33,7 +33,9 @@
               "value": "B"
             },
             "main": null,
-            "parent": null
+            "parent": null,
+            "units": null,
+            "gifts": null
           },
           {
             "id": "gid://shopify/CartLine/1",
@@ -62,7 +64,9 @@
               "value": "B"
             },
             "main": null,
-            "parent": null
+            "parent": null,
+            "units": null,
+            "gifts": null
           }
         ]
       },

@@ -22,6 +22,9 @@ query CartInput($boxCollections: [ID!]! = []) {
       free: attribute(key: "_oo_free") {
         value
       }
+      units: attribute(key: "_oo_units") {
+        value
+      }
       sellingPlanAllocation {
         sellingPlan {
           id

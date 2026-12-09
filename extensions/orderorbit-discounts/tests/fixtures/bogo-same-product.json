@@ -27,7 +27,8 @@
             },
             "sellingPlanAllocation": null,
             "version": null,
-            "free": null
+            "free": null,
+            "units": null
           }
         ],
         "tests": null

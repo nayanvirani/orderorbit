@@ -9,6 +9,8 @@ const line = (id, tag, product, unit, extra = {}) => ({
   gift: extra.gift ? { value: "1" } : null,
   main: extra.main ? { value: "1" } : null,
   parent: extra.parent ? { value: extra.parent } : null,
+  units: extra.units ? { value: extra.units } : null,
+  gifts: extra.gifts ? { value: extra.gifts } : null,
   sellingPlanAllocation: null,
   cost: { amountPerQuantity: { amount: String(unit) } },
   merchandise: { __typename: "ProductVariant", id: `gid://shopify/ProductVariant/${product}0`, title: extra.variant || "Default Title", product: { id: `gid://shopify/Product/${product}`, title: `Pot ${product}`, inCollections: [] } },
@@ -71,10 +73,24 @@ describe("bundle lines", () => {
     expect(short[0].linesMerge.attributes.some((a) => a.key === "_oo_free")).toBe(false);
   });
 
-  test("a quantity offer stays a normal line, gifts and all", () => {
-    const b = { id: "qb", fk: "k", q: [{ q: 3, t: "percentage", v: 15, gp: ["7"], gq: 1 }] };
+  test("a quantity offer of separate lines isn't touched", () => {
+    const b = { id: "qb", q: [{ q: 3, t: "percentage", v: 15, gv: ["70"], gq: 1 }] };
     expect(run([b], [line(1, "qb|0|g", 1, 10, { qty: 3 }), line(2, "qb|0|g", 7, 5, { gift: true })])).toHaveLength(0);
-    expect(run([b], [line(1, "qb|0|g", 1, 10, { qty: 3 })])).toHaveLength(0);
+  });
+
+  test("a quantity offer line with gifts expands into its units at the offer price and the gifts at $0", () => {
+    const b = { id: "qb", q: [{ q: 3, t: "percentage", v: 15, gv: ["70", "80"], gq: 2 }] };
+    const ops = run([b], [line(1, "qb|0|g", 1, 45.31, { units: "3", gifts: "70:1,80:1" })]);
+    expect(ops).toEqual([{ lineExpand: { cartLineId: "gid://shopify/CartLine/1", expandedCartItems: [
+      { merchandiseId: "gid://shopify/ProductVariant/10", quantity: 3, price: { adjustment: { fixedPricePerUnit: { amount: "38.51" } } } },
+      { merchandiseId: "gid://shopify/ProductVariant/70", quantity: 1, price: { adjustment: { fixedPricePerUnit: { amount: "0.00" } } } },
+      { merchandiseId: "gid://shopify/ProductVariant/80", quantity: 1, price: { adjustment: { fixedPricePerUnit: { amount: "0.00" } } } },
+    ] } }]);
+    // Gifts that aren't the offer's, or too many: the units still get the offer price, without gifts.
+    expect(run([b], [line(1, "qb|0|g", 1, 45.31, { units: "3", gifts: "99:1" })])[0].lineExpand.expandedCartItems).toHaveLength(1);
+    expect(run([b], [line(1, "qb|0|g", 1, 45.31, { units: "3", gifts: "70:3" })])[0].lineExpand.expandedCartItems).toHaveLength(1);
+    // Fewer units than the offer: not expanded.
+    expect(run([b], [line(1, "qb|0|g", 1, 45.31, { units: "2", gifts: "70:1" })])).toHaveLength(0);
   });
 
   test("the bundle line lists what's inside under the merchant's label", () => {

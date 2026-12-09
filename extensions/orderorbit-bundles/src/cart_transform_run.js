@@ -31,7 +31,8 @@
  *       pf: "items"|"main",
  *       il: label of the line property that lists the bundle's items ("" = none),
  *       fk: secret key signing _oo_free }] }
- * One-product offers (quantity breaks) aren't merged: the discount function prices them.
+ *       q: [ null | { q (units), t, v, gv: [gift variant ids], gq } ]   one-product offers with gifts, see expandOffer
+ * Other one-product offers (quantity breaks) aren't touched: the discount function prices them.
  * Build-your-own boxes only merge when they respect their size and limits. Gifts (gp = gift product
  * ids, gq = units, gm = items that unlock them) are free only within those (only then is _oo_free set).
  *
@@ -117,6 +118,33 @@ function offerPrice(paid, type, value, rate) {
 }
 
 /**
+ * A quantity offer with gifts, added as one line (_oo_units = units per line, _oo_gifts = "variant:qty,...")
+ * and expanded into its units at the offer price and its gifts at $0, so the gifts sit inside the line.
+ * Units below the offer's quantity, or gifts that aren't the offer's (gv, up to gq units), aren't expanded.
+ */
+export function expandOffer(line, bundles, rate) {
+  const [bundleId, index] = String(line.bundle?.value || '').split('|');
+  const bundle = bundles.find((b) => b.id === bundleId && (b.v || 'A') === (line.version?.value || 'A'));
+  const one = bundle && (bundle.q || [])[Number(index)];
+  const n = parseInt(line.units.value, 10);
+  if (!one || line.sellingPlanAllocation || line.merchandise.__typename !== 'ProductVariant' || !(n >= (Number(one.q) || 1)) || n > 2000) return null;
+  const gifts = String(line.gifts?.value || '').split(',').filter(Boolean).map((x) => x.split(':').map(Number));
+  const ok = gifts.every(([v, q]) => (one.gv || []).includes(String(v)) && q > 0) && gifts.reduce((s, [, q]) => s + q, 0) <= (Number(one.gq) || 0);
+  const unit = Number(line.cost.amountPerQuantity.amount);
+  const each = offerPrice(unit * n, one.t, Number(one.v) || 0, rate) / n;
+  const fixed = (amount) => ({adjustment: {fixedPricePerUnit: {amount: amount.toFixed(2)}}});
+  return {
+    lineExpand: {
+      cartLineId: line.id,
+      expandedCartItems: [
+        {merchandiseId: line.merchandise.id, quantity: n, price: fixed(each)},
+        ...(ok ? gifts.map(([v, q]) => ({merchandiseId: `gid://shopify/ProductVariant/${v}`, quantity: q, price: fixed(0)})) : []),
+      ],
+    },
+  };
+}
+
+/**
  * @param {CartTransformRunInput} input
  * @returns {CartTransformRunResult}
  */
@@ -128,7 +156,7 @@ export function cartTransformRun(input) {
   const groups = {};
   for (const line of input.cart.lines) {
     const tag = line.bundle?.value;
-    if (!tag || line.merchandise.__typename !== 'ProductVariant') continue;
+    if (!tag || line.units?.value || line.merchandise.__typename !== 'ProductVariant') continue;
     (groups[tag] = groups[tag] || []).push({
       id: line.id,
       qty: line.quantity,
@@ -146,6 +174,10 @@ export function cartTransformRun(input) {
   }
 
   const operations = [];
+  for (const line of input.cart.lines) {
+    const op = line.units?.value && expandOffer(line, bundles, rate);
+    if (op) operations.push(op);
+  }
   for (let [tag, lines] of Object.entries(groups)) {
     const [bundleId, index] = tag.split('|');
     // A/B tests (G39): a test version's lines (_oo_v) use that version's entry (v).

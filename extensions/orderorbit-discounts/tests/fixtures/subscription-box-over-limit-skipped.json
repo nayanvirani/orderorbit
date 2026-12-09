@@ -40,7 +40,8 @@
               "value": "b1"
             },
             "version": null,
-            "free": null
+            "free": null,
+            "units": null
           }
         ],
         "tests": null

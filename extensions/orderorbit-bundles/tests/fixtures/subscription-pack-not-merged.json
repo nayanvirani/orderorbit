@@ -35,7 +35,9 @@
             },
             "version": null,
             "main": null,
-            "parent": null
+            "parent": null,
+            "units": null,
+            "gifts": null
           },
           {
             "id": "gid://shopify/CartLine/1",
@@ -66,7 +68,9 @@
             },
             "version": null,
             "main": null,
-            "parent": null
+            "parent": null,
+            "units": null,
+            "gifts": null
           },
           {
             "id": "gid://shopify/CartLine/2",
@@ -91,7 +95,9 @@
             "sellingPlanAllocation": null,
             "version": null,
             "main": null,
-            "parent": null
+            "parent": null,
+            "units": null,
+            "gifts": null
           }
         ]
       },

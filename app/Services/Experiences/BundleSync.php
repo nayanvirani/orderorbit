@@ -60,7 +60,9 @@ class BundleSync
     public static function merges(array $bundle): bool
     {
         return in_array($bundle['bundle_type'], ['mix-match', 'byob', 'mix-tiers'], true)
-            || collect($bundle['offers'])->contains(fn ($o) => $o['kind'] === 'multi' && $o['products'] !== []);
+            || collect($bundle['offers'])->contains(fn ($o) => $o['kind'] === 'multi' && $o['products'] !== [])
+            // One-product offers with gifts: the product's line is expanded into its units and gifts.
+            || (! empty($bundle['gifts']['enabled']) && collect($bundle['offers'])->contains(fn ($o) => $o['kind'] !== 'multi' && collect($o['gifts'] ?? [])->contains(fn ($g) => ! empty($g['product']))));
     }
 
     /**
@@ -86,6 +88,15 @@ class BundleSync
                 'v' => $o['discount_value'],
                 'n' => $o['title'] ?: null,
             ] + $gifts($o['gifts']), fn ($v) => $v !== null) : null, $config['offers']),
+            // One-product offers with gifts (quantity breaks): the line holding _oo_units is expanded into its
+            // units at the offer price and the gift variants gv (up to gq units) at $0.
+            'q' => ($q = array_map(fn ($o) => $o['kind'] === 'multi' || ! ($g = self::giftEntry($config, $o['gifts'] ?? [])) ? null : [
+                'q' => max(1, (int) ($o['quantity'] ?? 1)),
+                't' => $o['discount_type'],
+                'v' => $o['discount_value'],
+                'gv' => array_values(array_unique(array_filter(array_map(fn ($x) => preg_match('#(\d+)$#', (string) ($x['product'][0]['variant_id'] ?? ''), $m) ? $m[1] : null, $o['gifts'] ?? [])))),
+                'gq' => $g['gq'],
+            ], $config['offers'])) && array_filter($q) ? $q : null,
             'mix' => self::mixEntry($config),
             'mt' => self::tierEntry($config),
             // Mix and match, boxes and quantity tiers: what the bundle line costs when the page's product is its main item.

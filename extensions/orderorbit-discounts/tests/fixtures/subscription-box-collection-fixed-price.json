@@ -40,7 +40,8 @@
               "value": "b1"
             },
             "version": null,
-            "free": null
+            "free": null,
+            "units": null
           },
           {
             "id": "gid://shopify/CartLine/1",
@@ -76,7 +77,8 @@
               "value": "b1"
             },
             "version": null,
-            "free": null
+            "free": null,
+            "units": null
           }
         ],
         "tests": null

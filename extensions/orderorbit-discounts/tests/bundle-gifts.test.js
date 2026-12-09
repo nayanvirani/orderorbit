@@ -9,6 +9,7 @@ const line = (id, product, unit, extra = {}) => ({
   version: null,
   gift: extra.gift ? { value: "1" } : null,
   free: extra.free ? { value: extra.free } : null,
+  units: extra.units ? { value: extra.units } : null,
   sellingPlanAllocation: null,
   cost: { amountPerQuantity: { amount: String(unit) } },
   merchandise: { __typename: "ProductVariant", id: `gid://shopify/ProductVariant/${product}0`, product: { id: `gid://shopify/Product/${product}`, inCollections: [] } },
@@ -40,5 +41,17 @@ describe("gifts of a merged bundle", () => {
     const ops = run([line(1, 9, 40, { free: good }), line(2, 7, 25, { bundle: "bx|m|g", gift: true, qty: 3 })]);
     const c = ops.flatMap((op) => op.productDiscountsAdd?.candidates || [])[0];
     expect(c.targets[0].cartLine.quantity).toBe(1);
+  });
+});
+
+describe("an expanded quantity offer line", () => {
+  test("gets no bundle discount on top of the cart transform's price", () => {
+    const q = { k: "bq", id: "qb", o: [{ q: 1, t: "percentage", v: 15 }] };
+    const go = (extra) => cartLinesDiscountsGenerateRun({
+      presentmentCurrencyRate: "1", cart: { tests: null, lines: [line(1, 1, 45, { bundle: "qb|0|g", ...extra })] },
+      discount: { discountClasses: ["PRODUCT"], metafield: { jsonValue: { offers: [q] } } },
+    }).operations;
+    expect(freed(go({}))).toEqual(["gid://shopify/CartLine/1"]);
+    expect(freed(go({ units: "3" }))).toEqual([]);
   });
 });
