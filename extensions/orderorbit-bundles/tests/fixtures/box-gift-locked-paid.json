@@ -28,8 +28,10 @@
                     "collectionId": "gid://shopify/Collection/77",
                     "isMember": false
                   }
-                ]
-              }
+                ],
+                "title": "Product 1"
+              },
+              "title": "Default Title"
             },
             "sellingPlanAllocation": null,
             "version": null,
@@ -58,8 +60,10 @@
                     "collectionId": "gid://shopify/Collection/77",
                     "isMember": false
                   }
-                ]
-              }
+                ],
+                "title": "Product 2"
+              },
+              "title": "Default Title"
             },
             "sellingPlanAllocation": null,
             "version": null,
@@ -88,8 +92,10 @@
                     "collectionId": "gid://shopify/Collection/77",
                     "isMember": false
                   }
-                ]
-              }
+                ],
+                "title": "Product 3"
+              },
+              "title": "Default Title"
             },
             "sellingPlanAllocation": null,
             "version": null,
@@ -120,8 +126,10 @@
                     "collectionId": "gid://shopify/Collection/77",
                     "isMember": false
                   }
-                ]
-              }
+                ],
+                "title": "Product 9"
+              },
+              "title": "Default Title"
             },
             "sellingPlanAllocation": null,
             "version": null,

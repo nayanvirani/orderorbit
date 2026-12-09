@@ -28,8 +28,10 @@
                     "collectionId": "gid://shopify/Collection/77",
                     "isMember": true
                   }
-                ]
-              }
+                ],
+                "title": "Product 5"
+              },
+              "title": "Default Title"
             },
             "sellingPlanAllocation": null,
             "version": null,
@@ -58,8 +60,10 @@
                     "collectionId": "gid://shopify/Collection/77",
                     "isMember": false
                   }
-                ]
-              }
+                ],
+                "title": "Product 6"
+              },
+              "title": "Default Title"
             },
             "sellingPlanAllocation": null,
             "version": null,

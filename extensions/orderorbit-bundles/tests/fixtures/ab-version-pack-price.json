@@ -23,8 +23,10 @@
               "id": "gid://shopify/ProductVariant/20",
               "product": {
                 "id": "gid://shopify/Product/2",
-                "inCollections": []
-              }
+                "inCollections": [],
+                "title": "Product 2"
+              },
+              "title": "Default Title"
             },
             "sellingPlanAllocation": null,
             "version": {
@@ -50,8 +52,10 @@
               "id": "gid://shopify/ProductVariant/10",
               "product": {
                 "id": "gid://shopify/Product/1",
-                "inCollections": []
-              }
+                "inCollections": [],
+                "title": "Product 1"
+              },
+              "title": "Default Title"
             },
             "sellingPlanAllocation": null,
             "version": {

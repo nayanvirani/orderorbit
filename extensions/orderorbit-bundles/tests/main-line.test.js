@@ -11,7 +11,7 @@ const line = (id, tag, product, unit, extra = {}) => ({
   parent: extra.parent ? { value: extra.parent } : null,
   sellingPlanAllocation: null,
   cost: { amountPerQuantity: { amount: String(unit) } },
-  merchandise: { __typename: "ProductVariant", id: `gid://shopify/ProductVariant/${product}0`, product: { id: `gid://shopify/Product/${product}`, inCollections: [] } },
+  merchandise: { __typename: "ProductVariant", id: `gid://shopify/ProductVariant/${product}0`, title: extra.variant || "Default Title", product: { id: `gid://shopify/Product/${product}`, title: `Pot ${product}`, inCollections: [] } },
 });
 const run = (bundles, lines) => cartTransformRun({ presentmentCurrencyRate: "1", cart: { lines }, cartTransform: { metafield: { jsonValue: { bundles } } } }).operations;
 const pct = (op) => (op.linesMerge || op).price?.percentageDecrease.value || 0;
@@ -70,6 +70,14 @@ describe("bundle lines", () => {
 
   test("a quantity offer of one line stays a normal line", () => {
     expect(run([{ id: "qb", q: [{ q: 3, t: "percentage", v: 15 }] }], [line(1, "qb|0|g", 1, 10, { qty: 3 })])).toHaveLength(0);
+  });
+
+  test("the bundle line lists what's inside under the merchant's label", () => {
+    const ops = run([{ ...mt, il: "Flavours" }], [line(1, "mt|t|a", 1, 33.95, { qty: 2, parent: "90" }), line(2, "mt|t|a", 2, 33.95, { parent: "90", variant: "Large" })]);
+    expect(ops[0].linesMerge.attributes).toContainEqual({ key: "Flavours", value: "2 × Pot 1, 1 × Pot 2 (Large)" });
+    const gifts = run([{ id: "qb", il: "Items", q: [{ q: 3, t: "none", gp: ["7"], gq: 1 }] }], [line(1, "qb|0|g", 1, 10, { qty: 3 }), line(2, "qb|0|g", 7, 5, { gift: true })]);
+    expect(gifts[0].linesMerge.attributes).toContainEqual({ key: "Items", value: "3 × Pot 1, 1 × Pot 7 (free)" });
+    expect(run([mt], [line(1, "mt|t|a", 1, 33.95, { qty: 3, parent: "90" })])[0].linesMerge.attributes.map((a) => a.key)).toEqual(["_oo_offer", "_oo_tier"]);
   });
 
   test("tier rules match the storefront", () => {

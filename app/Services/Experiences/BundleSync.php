@@ -98,6 +98,8 @@ class BundleSync
             'mix' => self::mixEntry($config),
             'mt' => self::tierEntry($config),
             // Mix and match, boxes and quantity tiers: what the bundle line costs when the page's product is its main item.
+            // The line property listing what's inside the bundle line (empty = none).
+            'il' => ($config['settings']['items_label'] ?? 'Items') ?: null,
             'pf' => in_array($config['bundle_type'], ['mix-match', 'byob', 'mix-tiers'], true) && ($config['settings']['main_line'] ?? true) && ($config['settings']['price_from'] ?? 'items') === 'main' ? 'main' : null,
         ], fn ($v) => $v !== null);
     }

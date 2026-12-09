@@ -475,6 +475,8 @@ class BundleSchema
             // and the cart shows one line (that product, with the picked items inside it).
             'main_line' => self::bool($s['main_line'] ?? true),
             // What that line costs: the picked items after the bundle's rule (main free), or the main product's price.
+            // The cart line property that lists the items inside a bundle line ("Items: 2 × Cola, 1 × Cherry"); empty = none.
+            'items_label' => array_key_exists('items_label', $s) ? self::text(str_replace(['_', ':'], '', (string) $s['items_label']), 40) : 'Items',
             'price_from' => self::pick($s['price_from'] ?? null, ['items', 'main'], 'items'),
             'countries' => strtoupper(preg_replace('/[^A-Za-z, ]/', '', (string) ($s['countries'] ?? ''))),
         ];

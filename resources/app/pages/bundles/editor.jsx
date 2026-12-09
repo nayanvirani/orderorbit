@@ -266,6 +266,8 @@ function SettingsPanel() {
           <F path="settings.button_text" label="Button text" max={40} />
           <F path="settings.after_add" label="After adding to cart" type="select" options={{ cart: 'Go to the cart', stay: 'Stay on the page', checkout: 'Skip cart and go to checkout' }} />
         </Row>
+        <F path="settings.items_label" label="Cart label for the bundle's items" max={40} placeholder="Empty = don't list them"
+          help={`In the cart, checkout and order, the bundle line shows “${s.items_label || 'Items'}: 2 × Cola, 1 × Cherry, 1 × Shaker (free)”, so shoppers see what they picked. For example Items, Flavours or Your box.`} />
         {['mix-match', 'byob', 'mix-tiers'].includes(state.bundle_type) && (
           <>
             <F path="settings.main_line" label="Add the product page's product as the main item" type="toggle"

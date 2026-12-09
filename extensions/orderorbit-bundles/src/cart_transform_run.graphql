@@ -33,8 +33,10 @@ query CartTransformRunInput($boxCollections: [ID!]! = []) {
         __typename
         ... on ProductVariant {
           id
+          title
           product {
             id
+            title
             inCollections(ids: $boxCollections) {
               collectionId
               isMember

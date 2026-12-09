@@ -29,7 +29,8 @@
  *       q: [ null | { q (units), t, v, n, gp, gq } ]   one-product offers (quantity breaks, variant offers),
  *          merged only when the group holds more than one line (gifts, or units in different variants),
  *       mt: { p, r: "free"|"percent"|"fixed", t: [[count, value], ...] }   quantity tier groups ("<id>|t|<group>"),
- *       pf: "items"|"main" }] }
+ *       pf: "items"|"main",
+ *       il: label of the line property that lists the bundle's items ("" = none) }] }
  * Build-your-own boxes only merge when they respect their size and limits. Gifts (gp = gift product
  * ids, gq = units, gm = items that unlock them) are free only within those; otherwise the gift lines
  * stay out of the bundle line and are paid at full price.
@@ -84,6 +85,17 @@ export function tierPrice(mt, paid, rate) {
   return full - sum(each.slice(0, sets * size)) + sets * value * rate;
 }
 
+/** "2 × Pot Cola, 1 × Pot Cerise, 1 × Shaker (free)": what's inside the bundle line, for shoppers. */
+export function itemList(lines, head) {
+  const counts = new Map();
+  for (const line of lines) {
+    if (line === head) continue;
+    const name = line.name + (line.gift ? ' (free)' : '');
+    counts.set(name, (counts.get(name) || 0) + line.qty);
+  }
+  return [...counts].map(([name, qty]) => `${qty} × ${name}`).join(', ').slice(0, 500);
+}
+
 // What the paid items should cost after the offer.
 function offerPrice(paid, type, value, rate) {
   if (type === 'percentage') return paid * (1 - Math.min(100, value) / 100);
@@ -115,6 +127,7 @@ export function cartTransformRun(input) {
       sub: !!line.sellingPlanAllocation,
       variant: line.merchandise.id,
       product: numericId(line.merchandise.product.id),
+      name: line.merchandise.product.title + (line.merchandise.title && line.merchandise.title !== 'Default Title' ? ` (${line.merchandise.title})` : ''),
       collections: (line.merchandise.product.inCollections || []).filter((c) => c.isMember).map((c) => c.collectionId),
       unit: Number(line.cost.amountPerQuantity.amount),
     });
@@ -197,7 +210,9 @@ export function cartTransformRun(input) {
         parentVariantId: parent || main.variant,
         // Keeps the bundle's tag on the merged line so orders are attributed to it.
         // _oo_tier tells the shipping discount which tier this pack is (free shipping as a tier reward).
-        attributes: [{key: '_oo_offer', value: bundle.id}, {key: '_oo_tier', value: `${bundle.id}|${index}`}, ...(bundle.v ? [{key: '_oo_v', value: bundle.v}] : [])],
+        // il: a line property naming the items inside, so shoppers (and the order) see what was picked.
+        attributes: [{key: '_oo_offer', value: bundle.id}, {key: '_oo_tier', value: `${bundle.id}|${index}`}, ...(bundle.v ? [{key: '_oo_v', value: bundle.v}] : []),
+          ...(bundle.il ? [{key: bundle.il, value: itemList(lines, head)}] : [])],
         ...(title ? {title} : {}),
         ...(bundle.image && !head && !parent ? {image: {url: bundle.image}} : {}),
         ...(percent > 0 ? {price: {percentageDecrease: {value: Math.round(percent * 100) / 100}}} : {}),
