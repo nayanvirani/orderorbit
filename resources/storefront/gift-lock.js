@@ -2,7 +2,8 @@
    - The reward sets a gift's quantity, so the theme's quantity and remove controls are hidden for it
      in the cart page and cart drawer, with "Free gift · Qty n" instead.
    - A gift whose milestone is no longer reached would be charged, so it's taken out; a gift whose
-     quantity was changed is set back to what its reward gives. */
+     quantity was changed is set back to what its reward gives.
+   - A bundle's gift (same _oo_bundle tag) goes when its bundle's items are removed from the cart. */
 (function () {
   var CARTS = 'cart-drawer,cart-drawer-items,cart-items,cart-notification,form[action$="/cart"],#CartDrawer,#cart,[id*="cart-drawer"],[class*="cart-drawer"],[class*="mini-cart"]';
   var ROW = 'tr,li,.cart-item,[class*="cart-item"],[class*="line-item"],[data-cart-item]';
@@ -52,23 +53,30 @@
     return !m || progress(exp) < m.threshold ? 0 : (m.quantity || 1);
   }
 
+  // A bundle gift: kept (any quantity) while an item of its bundle is still in the cart, else 0.
+  // Only from the live cart (cart.js), which carries the bundle tags.
+  function bundleWanted(l) {
+    var units = cart.lines.filter(function (x) { return x.bundle === l.bundle && x.gift == null; }).reduce(function (n, x) { return n + x.qty; }, 0);
+    return units > 0 ? Infinity : 0;
+  }
+
   // The next change that brings a reward's gift units (across all its lines) to what it gives.
   // A line can be listed more than once (Shopify splits a line that's partly discounted), so
   // quantities are summed per line key first.
   function nextFix() {
     var byKey = {};
     gifts.forEach(function (l) {
-      if (byKey[l.key]) byKey[l.key].qty += l.qty; else byKey[l.key] = { key: l.key, qty: l.qty, offer: l.offer, gift: l.gift };
+      if (byKey[l.key]) byKey[l.key].qty += l.qty; else byKey[l.key] = { key: l.key, qty: l.qty, offer: l.offer, gift: l.gift, bundle: l.bundle };
     });
     var groups = {};
     Object.keys(byKey).forEach(function (k) {
-      var l = byKey[k], g = l.offer + '|' + l.gift;
+      var l = byKey[k], g = !l.offer && l.bundle ? 'b|' + l.key : l.offer + '|' + l.gift;
       (groups[g] = groups[g] || []).push(l);
     });
     var fix = null;
     Object.keys(groups).some(function (g) {
       var lines = groups[g];
-      var left = wanted(lines[0].offer, lines[0].gift);
+      var left = !lines[0].offer && lines[0].bundle ? bundleWanted(lines[0]) : wanted(lines[0].offer, lines[0].gift);
       if (left == null) return false;
       return lines.some(function (l) {
         var q = Math.min(l.qty, left);
@@ -158,7 +166,10 @@
   }
 
   function items(c) {
-    return (c.items || []).map(function (i) { return { key: i.key, qty: i.quantity, price: i.final_line_price, offer: (i.properties || {})._oo_offer || null, gift: (i.properties || {})._oo_gift }; });
+    return (c.items || []).map(function (i) {
+      var p = i.properties || {};
+      return { key: i.key, qty: i.quantity, price: i.final_line_price, offer: p._oo_offer || null, gift: p._oo_gift, bundle: p._oo_bundle || null };
+    });
   }
 
   function refetch() {
