@@ -64,7 +64,8 @@ describe("bundle lines", () => {
     expect(ops).toHaveLength(0);
     const ok = run([{ ...b, q: [null, { ...b.q[1], gp: ["7", "8"] }] }], [line(1, "qb|1|g", 1, 45.31, { qty: 3 }), line(2, "qb|1|g", 7, 34.95, { gift: true }), line(3, "qb|1|g", 8, 39.95, { gift: true })]);
     expect(ok).toHaveLength(1);
-    expect(ok[0].linesMerge.title).toBe("Buy 3");
+    expect(ok[0].linesMerge.title).toBeUndefined();
+    expect(ok[0].linesMerge.parentVariantId).toBe("gid://shopify/ProductVariant/10");
     expect(pct(ok[0])).toBeCloseTo((1 - 45.31 * 3 * 0.85 / (45.31 * 3 + 34.95 + 39.95)) * 100, 1);
   });
 
@@ -74,9 +75,13 @@ describe("bundle lines", () => {
 
   test("the bundle line lists what's inside under the merchant's label", () => {
     const ops = run([{ ...mt, il: "Flavours" }], [line(1, "mt|t|a", 1, 33.95, { qty: 2, parent: "90" }), line(2, "mt|t|a", 2, 33.95, { parent: "90", variant: "Large" })]);
-    expect(ops[0].linesMerge.attributes).toContainEqual({ key: "Flavours", value: "2 × Pot 1, 1 × Pot 2 (Large)" });
+    expect(ops[0].linesMerge.attributes).toContainEqual({ key: "Flavours", value: "2 × Pot 1, 1 × Pot 2 – Large" });
     const gifts = run([{ id: "qb", il: "Items", q: [{ q: 3, t: "none", gp: ["7"], gq: 1 }] }], [line(1, "qb|0|g", 1, 10, { qty: 3 }), line(2, "qb|0|g", 7, 5, { gift: true })]);
     expect(gifts[0].linesMerge.attributes).toContainEqual({ key: "Items", value: "3 × Pot 1, 1 × Pot 7 (free)" });
+    // Gifts added before the product still come last.
+    const first = run([{ id: "qb", il: "Items", q: [{ q: 3, t: "none", gp: ["7"], gq: 1 }] }], [line(2, "qb|0|g", 7, 5, { gift: true }), line(1, "qb|0|g", 1, 10, { qty: 3 })]);
+    expect(first[0].linesMerge.attributes).toContainEqual({ key: "Items", value: "3 × Pot 1, 1 × Pot 7 (free)" });
+    expect(first[0].linesMerge.parentVariantId).toBe("gid://shopify/ProductVariant/10");
     expect(run([mt], [line(1, "mt|t|a", 1, 33.95, { qty: 3, parent: "90" })])[0].linesMerge.attributes.map((a) => a.key)).toEqual(["_oo_offer", "_oo_tier"]);
   });
 

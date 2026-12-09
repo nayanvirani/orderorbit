@@ -88,7 +88,8 @@ export function tierPrice(mt, paid, rate) {
 /** "2 × Pot Cola, 1 × Pot Cerise, 1 × Shaker (free)": what's inside the bundle line, for shoppers. */
 export function itemList(lines, head) {
   const counts = new Map();
-  for (const line of lines) {
+  // Paid items first, free gifts last.
+  for (const line of [...lines.filter((l) => !l.gift), ...lines.filter((l) => l.gift)]) {
     if (line === head) continue;
     const name = line.name + (line.gift ? ' (free)' : '');
     counts.set(name, (counts.get(name) || 0) + line.qty);
@@ -127,7 +128,7 @@ export function cartTransformRun(input) {
       sub: !!line.sellingPlanAllocation,
       variant: line.merchandise.id,
       product: numericId(line.merchandise.product.id),
-      name: line.merchandise.product.title + (line.merchandise.title && line.merchandise.title !== 'Default Title' ? ` (${line.merchandise.title})` : ''),
+      name: line.merchandise.product.title + (line.merchandise.title && line.merchandise.title !== 'Default Title' ? ` – ${line.merchandise.title}` : ''),
       collections: (line.merchandise.product.inCollections || []).filter((c) => c.isMember).map((c) => c.collectionId),
       unit: Number(line.cost.amountPerQuantity.amount),
     });
@@ -151,6 +152,7 @@ export function cartTransformRun(input) {
     let target = null;
     let title = bundle.title;
     let main = paid[0];
+    let single = false;
     const full = lines;
     if (index === 'm') {
       const mix = bundle.mix;
@@ -184,7 +186,9 @@ export function cartTransformRun(input) {
         if (!giftsFit(one, lines.filter((line) => line.gift), units(paid))) lines = paid;
         if (lines.length > 1) {
           target = offerPrice(total(paid), one.t, Number(one.v) || 0, rate);
-          title = one.n || title;
+          // The line is the product itself (its name and photo), its units and gifts listed inside.
+          title = null;
+          single = true;
         }
       }
     }
@@ -214,7 +218,7 @@ export function cartTransformRun(input) {
         attributes: [{key: '_oo_offer', value: bundle.id}, {key: '_oo_tier', value: `${bundle.id}|${index}`}, ...(bundle.v ? [{key: '_oo_v', value: bundle.v}] : []),
           ...(bundle.il ? [{key: bundle.il, value: itemList(lines, head)}] : [])],
         ...(title ? {title} : {}),
-        ...(bundle.image && !head && !parent ? {image: {url: bundle.image}} : {}),
+        ...(bundle.image && !head && !parent && !single ? {image: {url: bundle.image}} : {}),
         ...(percent > 0 ? {price: {percentageDecrease: {value: Math.round(percent * 100) / 100}}} : {}),
       },
     });
