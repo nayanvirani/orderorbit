@@ -28,7 +28,8 @@
             },
             "sellingPlanAllocation": null,
             "version": null,
-            "main": null
+            "main": null,
+            "parent": null
           }
         ]
       },

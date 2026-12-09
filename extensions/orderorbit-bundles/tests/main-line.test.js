@@ -8,6 +8,7 @@ const line = (id, tag, product, unit, extra = {}) => ({
   version: null,
   gift: extra.gift ? { value: "1" } : null,
   main: extra.main ? { value: "1" } : null,
+  parent: extra.parent ? { value: extra.parent } : null,
   sellingPlanAllocation: null,
   cost: { amountPerQuantity: { amount: String(unit) } },
   merchandise: { __typename: "ProductVariant", id: `gid://shopify/ProductVariant/${product}0`, product: { id: `gid://shopify/Product/${product}`, inCollections: [] } },
@@ -18,6 +19,21 @@ const pct = (op) => (op.linesMerge || op).price?.percentageDecrease.value || 0;
 describe("bundle lines", () => {
   const mt = { id: "mt", mt: { p: ["1", "2"], r: "fixed", t: [[3, 99], [6, 179]] } };
   const picks = (tag) => [line(1, tag, 1, 33.95, { qty: 2 }), line(2, tag, 2, 33.95)];
+
+  test("priced from the items, the main product only names the line and isn't one of its items", () => {
+    const ops = run([mt], [line(1, "mt|t|a", 1, 33.95, { qty: 2, parent: "90" }), line(2, "mt|t|a", 2, 33.95, { parent: "90" })]);
+    expect(ops).toHaveLength(1);
+    const op = ops[0].linesMerge;
+    expect(op.parentVariantId).toBe("gid://shopify/ProductVariant/90");
+    expect(op.cartLines).toHaveLength(2);
+    expect(op.title).toBeUndefined();
+    expect(op.image).toBeUndefined();
+    expect(pct(op)).toBeCloseTo((1 - 99 / 101.85) * 100, 1);
+    // One item outside the rule still sits under the main product, at full price.
+    const one = run([mt], [line(1, "mt|t|b", 1, 33.95, { parent: "90" })]);
+    expect(one).toHaveLength(1);
+    expect(one[0].linesMerge.price).toBeUndefined();
+  });
 
   test("quantity tiers merge under the main product, priced from the items", () => {
     const ops = run([mt], [line(9, "mt|t|a", 9, 159.8, { main: true }), ...picks("mt|t|a")]);

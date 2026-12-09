@@ -176,7 +176,9 @@
     if (!items.length) { status(rootEl, words.unavailable != null ? words.unavailable : 'This item is unavailable right now.', true); return Promise.resolve(false); }
     var m = exp.type === 'bundles' && main(exp.content, ctx);
     var tag = (items[0].properties || {})._oo_bundle;
-    if (m && tag) items = [{ id: m.id, quantity: 1, properties: { _oo_bundle: tag, _oo_main: '1' } }].concat(items);
+    // Priced as the main product, it's added (it's what the bundle costs); otherwise it only names the bundle line.
+    if (m && tag) items = exp.content.settings.price_from === 'main' ? [{ id: m.id, quantity: 1, properties: { _oo_bundle: tag, _oo_main: '1' } }].concat(items)
+      : items.map(function (i) { return (i.properties || {})._oo_bundle === tag ? Object.assign({}, i, { properties: Object.assign({}, i.properties, { _oo_parent: String(h.numericId(m.id)) }) }) : i; });
     if (ctx.preview) { status(rootEl, 'Preview: adds ' + items.reduce(function (n, i) { return n + i.quantity; }, 0) + ' item(s) to the cart.'); return Promise.resolve(false); }
 
     var label = btn ? btn.innerHTML : '';

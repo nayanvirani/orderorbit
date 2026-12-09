@@ -269,11 +269,11 @@ function SettingsPanel() {
         {['mix-match', 'byob', 'mix-tiers'].includes(state.bundle_type) && (
           <>
             <F path="settings.main_line" label="Add the product page's product as the main item" type="toggle"
-              help={s.main_line !== false ? 'The cart shows one line: this product with the picked items inside it. Removing it removes them all. Not with subscriptions.' : 'Off: each picked item is its own line in the cart.'} />
+              help={s.main_line !== false ? 'The cart shows one line named after this product, with the picked items inside it. Removing it removes them all. Not with subscriptions.' : 'Off: each picked item is its own line in the cart.'} />
             {s.main_line !== false && (
               <F path="settings.price_from" label="Bundle price" type="select"
                 options={{ items: 'The picked items (main product free)', main: "The main product's price (picked items free)" }}
-                help={s.price_from === 'main' ? "Shoppers pay the main product's price whatever they pick; the bundle's tiers and discounts don't change it." : "Shoppers pay for what they pick, after the bundle's tiers and discounts; the main product is free."} />
+                help={s.price_from === 'main' ? "Shoppers pay the main product's price whatever they pick; the bundle's tiers and discounts don't change it. The main product is added too (Shopify lists it among the bundle's items, and takes it from stock)." : "Shoppers pay for what they pick, after the bundle's tiers and discounts; the main product is free."} />
             )}
           </>
         )}

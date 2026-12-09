@@ -10,11 +10,12 @@
  * or the first item picked); no extra product is created. Orders keep the
  * component lines, so Shopify deducts each product's inventory.
  *
- * Main product (_oo_main = "1"): mix and match, box and quantity tier bundles also add the product
- * page's own product to the group. The bundle line then shows as that product, with the picked items
- * inside it, so removing it removes them all. Its price follows the bundle's pf:
- *   "items" (default) = what the picked items cost after the bundle's rule; the main product is free;
- *   "main" = the main product's price; the picked items are free.
+ * Main product: mix and match, box and quantity tier bundles show as the product page's own product,
+ * with the picked items inside it, so removing it removes them all. Priced by the bundle's pf:
+ *   "items" (default): the picked items carry _oo_parent = the main product's variant id. It's only the
+ *     line's name and photo, not an item: the line costs what the picked items cost after the rule.
+ *   "main": the main product is added too (_oo_main = "1"), as it's what the line costs; the picked
+ *     items are free. Shopify lists it among the line's items.
  * A group that doesn't meet its rule still merges under the main product, at full price for everything.
  *
  * Groups holding a subscription line (a selling plan) are left alone: Shopify doesn't allow
@@ -109,6 +110,7 @@ export function cartTransformRun(input) {
       qty: line.quantity,
       gift: !!line.gift?.value,
       main: !!line.main?.value,
+      parent: /^\d+$/.test(line.parent?.value || '') ? `gid://shopify/ProductVariant/${line.parent.value}` : null,
       v: line.version?.value || 'A',
       sub: !!line.sellingPlanAllocation,
       variant: line.merchandise.id,
@@ -128,8 +130,10 @@ export function cartTransformRun(input) {
     if (lines.some((line) => line.sub)) continue;
     const head = lines.find((line) => line.main);
     lines = lines.filter((line) => line !== head);
+    // The main product's variant, as the line's name and photo only.
+    const parent = !head && (lines.find((line) => line.parent) || {}).parent;
     const paid = lines.filter((line) => !line.gift);
-    if (!paid.length || !head && lines.length < 2 && units(lines) < 2) continue;
+    if (!paid.length || !head && !parent && lines.length < 2 && units(lines) < 2) continue;
 
     let target = null;
     let title = bundle.title;
@@ -173,30 +177,29 @@ export function cartTransformRun(input) {
     }
     if (target === null) {
       // Doesn't meet its rule: only a main product's group still merges, at full price.
-      if (!head) continue;
+      if (!head && !parent) continue;
       lines = full;
-      target = total(full) + head.unit * head.qty;
+      target = total(full) + (head ? head.unit * head.qty : 0);
     } else if (head) {
       target = bundle.pf === 'main' ? head.unit * head.qty : target;
     }
     if (head) {
       lines = [head, ...lines];
       main = head;
-      // The line shows as the main product itself.
-      title = null;
     }
+    if (head || parent) title = null; // The line shows as the main product itself.
 
     const all = total(lines);
     const percent = all > 0 ? Math.max(0, Math.min(100, (1 - target / all) * 100)) : 0;
     operations.push({
       linesMerge: {
         cartLines: lines.map((line) => ({cartLineId: line.id, quantity: line.qty})),
-        parentVariantId: main.variant,
+        parentVariantId: parent || main.variant,
         // Keeps the bundle's tag on the merged line so orders are attributed to it.
         // _oo_tier tells the shipping discount which tier this pack is (free shipping as a tier reward).
         attributes: [{key: '_oo_offer', value: bundle.id}, {key: '_oo_tier', value: `${bundle.id}|${index}`}, ...(bundle.v ? [{key: '_oo_v', value: bundle.v}] : [])],
         ...(title ? {title} : {}),
-        ...(bundle.image && !head ? {image: {url: bundle.image}} : {}),
+        ...(bundle.image && !head && !parent ? {image: {url: bundle.image}} : {}),
         ...(percent > 0 ? {price: {percentageDecrease: {value: Math.round(percent * 100) / 100}}} : {}),
       },
     });
