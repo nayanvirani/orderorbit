@@ -27,7 +27,8 @@
               }
             },
             "sellingPlanAllocation": null,
-            "version": null
+            "version": null,
+            "main": null
           },
           {
             "id": "gid://shopify/CartLine/1",
@@ -50,7 +51,8 @@
               }
             },
             "sellingPlanAllocation": null,
-            "version": null
+            "version": null,
+            "main": null
           }
         ]
       },

@@ -10,6 +10,13 @@
  * or the first item picked); no extra product is created. Orders keep the
  * component lines, so Shopify deducts each product's inventory.
  *
+ * Main product (_oo_main = "1"): mix and match, box and quantity tier bundles also add the product
+ * page's own product to the group. The bundle line then shows as that product, with the picked items
+ * inside it, so removing it removes them all. Its price follows the bundle's pf:
+ *   "items" (default) = what the picked items cost after the bundle's rule; the main product is free;
+ *   "main" = the main product's price; the picked items are free.
+ * A group that doesn't meet its rule still merges under the main product, at full price for everything.
+ *
  * Groups holding a subscription line (a selling plan) are left alone: Shopify doesn't allow
  * transforms on those lines, so the OrderOrbit discount prices them instead.
  *
@@ -17,7 +24,11 @@
  *   { bundles: [{ id, title, image,
  *       o: [ null | { p: [productIds], t: "percentage"|"amount"|"fixed_price"|"none", v, n, gp, gq } ],
  *       mix: { p: [productIds] | c: [collectionIds], tiers: [[count, percent], ...],
- *              min, max, pp (limit per product), t: "fixed", v (box price), gp, gq, gm } }] }
+ *              min, max, pp (limit per product), t: "fixed", v (box price), gp, gq, gm },
+ *       q: [ null | { q (units), t, v, n, gp, gq } ]   one-product offers (quantity breaks, variant offers),
+ *          merged only when the group holds more than one line (gifts, or units in different variants),
+ *       mt: { p, r: "free"|"percent"|"fixed", t: [[count, value], ...] }   quantity tier groups ("<id>|t|<group>"),
+ *       pf: "items"|"main" }] }
  * Build-your-own boxes only merge when they respect their size and limits. Gifts (gp = gift product
  * ids, gq = units, gm = items that unlock them) are free only within those; otherwise the gift lines
  * stay out of the bundle line and are paid at full price.
@@ -56,6 +67,22 @@ export function giftsFit(entry, gifts, count) {
   return gifts.every((line) => ids.includes(line.product)) && units(gifts) <= (Number(entry.gq) || 0) && count >= (Number(entry.gm) || 0);
 }
 
+/** Quantity tiers: the best tier the group's units reach; cheapest units first, as on the storefront. */
+export function tierPrice(mt, paid, rate) {
+  const each = [];
+  paid.forEach((line) => { for (let i = 0; i < line.qty; i++) each.push(line.unit); });
+  each.sort((a, b) => a - b);
+  const sum = (list) => list.reduce((s, v) => s + v, 0);
+  const full = sum(each);
+  const tier = [...(mt.t || [])].sort((a, b) => b[0] - a[0]).find(([need]) => each.length >= Number(need));
+  if (!tier) return full;
+  const [size, value] = tier.map(Number);
+  const sets = Math.floor(each.length / size);
+  if (mt.r === 'percent') return full * (1 - Math.min(100, value) / 100);
+  if (mt.r === 'free') return full - sum(each.slice(0, sets * value));
+  return full - sum(each.slice(0, sets * size)) + sets * value * rate;
+}
+
 // What the paid items should cost after the offer.
 function offerPrice(paid, type, value, rate) {
   if (type === 'percentage') return paid * (1 - Math.min(100, value) / 100);
@@ -81,6 +108,7 @@ export function cartTransformRun(input) {
       id: line.id,
       qty: line.quantity,
       gift: !!line.gift?.value,
+      main: !!line.main?.value,
       v: line.version?.value || 'A',
       sub: !!line.sellingPlanAllocation,
       variant: line.merchandise.id,
@@ -98,30 +126,64 @@ export function cartTransformRun(input) {
     if (!bundle) continue;
 
     if (lines.some((line) => line.sub)) continue;
+    const head = lines.find((line) => line.main);
+    lines = lines.filter((line) => line !== head);
     const paid = lines.filter((line) => !line.gift);
-    if (!paid.length || lines.length < 2 && units(lines) < 2) continue;
+    if (!paid.length || !head && lines.length < 2 && units(lines) < 2) continue;
 
-    let target;
+    let target = null;
     let title = bundle.title;
     let main = paid[0];
+    const full = lines;
     if (index === 'm') {
       const mix = bundle.mix;
-      if (!mix || !mixFits(mix, paid)) continue;
-      const count = units(paid);
-      if (!giftsFit(mix, lines.filter((line) => line.gift), count)) lines = paid;
-      const tier = [...(mix.tiers || [])].sort((a, b) => b[0] - a[0]).find(([need]) => count >= need);
-      // A box can have one price (an exact size), or a discount by number of items.
-      target = mix.t === 'fixed' ? offerPrice(total(paid), 'fixed_price', Number(mix.v) || 0, rate) : offerPrice(total(paid), 'percentage', tier ? Number(tier[1]) : 0, rate);
+      if (mix && mixFits(mix, paid)) {
+        const count = units(paid);
+        if (!giftsFit(mix, lines.filter((line) => line.gift), count)) lines = paid;
+        const tier = [...(mix.tiers || [])].sort((a, b) => b[0] - a[0]).find(([need]) => count >= need);
+        // A box can have one price (an exact size), or a discount by number of items.
+        target = mix.t === 'fixed' ? offerPrice(total(paid), 'fixed_price', Number(mix.v) || 0, rate) : offerPrice(total(paid), 'percentage', tier ? Number(tier[1]) : 0, rate);
+      }
+    } else if (index === 't') {
+      const mt = bundle.mt;
+      if (mt && paid.every((line) => (mt.p || []).includes(line.product))) {
+        lines = paid;
+        target = tierPrice(mt, paid, rate);
+      }
     } else {
       const offer = (bundle.o || [])[Number(index)];
-      if (!offer) continue;
-      const ids = offer.p || [];
-      // The pack is complete and holds nothing else.
-      if (!paid.every((line) => ids.includes(line.product)) || !ids.every((id) => paid.some((line) => line.product === id))) continue;
-      if (!giftsFit(offer, lines.filter((line) => line.gift), units(paid))) lines = paid;
-      target = offerPrice(total(paid), offer.t, Number(offer.v) || 0, rate);
-      title = offer.n || title;
-      main = paid.find((line) => line.product === ids[0]) || main;
+      const one = (bundle.q || [])[Number(index)];
+      if (offer) {
+        const ids = offer.p || [];
+        // The pack is complete and holds nothing else.
+        if (paid.every((line) => ids.includes(line.product)) && ids.every((id) => paid.some((line) => line.product === id))) {
+          if (!giftsFit(offer, lines.filter((line) => line.gift), units(paid))) lines = paid;
+          target = offerPrice(total(paid), offer.t, Number(offer.v) || 0, rate);
+          title = offer.n || title;
+          main = paid.find((line) => line.product === ids[0]) || main;
+        }
+      } else if (one && lines.length > 1 && paid.every((line) => line.product === paid[0].product) && units(paid) >= (Number(one.q) || 1)) {
+        // One product (quantity breaks, variant offers) with its gifts, or in several variants.
+        if (!giftsFit(one, lines.filter((line) => line.gift), units(paid))) lines = paid;
+        if (lines.length > 1) {
+          target = offerPrice(total(paid), one.t, Number(one.v) || 0, rate);
+          title = one.n || title;
+        }
+      }
+    }
+    if (target === null) {
+      // Doesn't meet its rule: only a main product's group still merges, at full price.
+      if (!head) continue;
+      lines = full;
+      target = total(full) + head.unit * head.qty;
+    } else if (head) {
+      target = bundle.pf === 'main' ? head.unit * head.qty : target;
+    }
+    if (head) {
+      lines = [head, ...lines];
+      main = head;
+      // The line shows as the main product itself.
+      title = null;
     }
 
     const all = total(lines);
@@ -134,7 +196,7 @@ export function cartTransformRun(input) {
         // _oo_tier tells the shipping discount which tier this pack is (free shipping as a tier reward).
         attributes: [{key: '_oo_offer', value: bundle.id}, {key: '_oo_tier', value: `${bundle.id}|${index}`}, ...(bundle.v ? [{key: '_oo_v', value: bundle.v}] : [])],
         ...(title ? {title} : {}),
-        ...(bundle.image ? {image: {url: bundle.image}} : {}),
+        ...(bundle.image && !head ? {image: {url: bundle.image}} : {}),
         ...(percent > 0 ? {price: {percentageDecrease: {value: Math.round(percent * 100) / 100}}} : {}),
       },
     });

@@ -122,6 +122,9 @@
         list.forEach(function (it, j) { for (var k = 0; k < qty[j]; k++) units.push(it.price); });
         var count = units.length;
         var pr = price(m, units);
+        // Priced as the main product: the picked items are inside it.
+        var mp = OrderOrbit.shop.mainPrice(c, ctx);
+        if (mp !== null && count) pr = [Math.max(pr[0], mp), mp];
         var steps = tiers(m);
         var at = 0;
         steps.forEach(function (t, i) { if (count >= t.count) at = i; });

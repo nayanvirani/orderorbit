@@ -471,6 +471,11 @@ class BundleSchema
             // Extra CSS selectors to hide for themes with custom product forms.
             'hide_selectors' => mb_substr(preg_replace('/[{}<>;]/', '', (string) ($s['hide_selectors'] ?? '')), 0, 500),
             'button_text' => self::text($s['button_text'] ?? 'Add to cart', 40) ?: 'Add to cart',
+            // Mix and match, boxes and quantity tiers: the product page's product goes in as the main item,
+            // and the cart shows one line (that product, with the picked items inside it).
+            'main_line' => self::bool($s['main_line'] ?? true),
+            // What that line costs: the picked items after the bundle's rule (main free), or the main product's price.
+            'price_from' => self::pick($s['price_from'] ?? null, ['items', 'main'], 'items'),
             'countries' => strtoupper(preg_replace('/[^A-Za-z, ]/', '', (string) ($s['countries'] ?? ''))),
         ];
         if ($settings['visibility'] === 'products' && $settings['products'] === []) {

@@ -81,6 +81,22 @@
     return id;
   }
 
+  // Mix and match, boxes and quantity tiers on a product page: that product is the bundle's main item
+  // (the cart transform shows the bundle as one line of it). Not with subscriptions or when it's sold out.
+  function main(c, ctx) {
+    var p = ctx.pageProduct, s = (c && c.settings) || {};
+    if (!p || p.available === false || s.main_line === false || !/^(mix-match|byob|mix-tiers)$/.test(c.bundle_type) || (c.subscription && c.subscription.enabled)) return null;
+    var id = pageVariant(ctx) || p.variant_id;
+    var v = (p.variants || []).filter(function (x) { return String(x.id) === String(id); })[0];
+    return id ? { id: id, price: v ? v.price : p.price } : null;
+  }
+
+  // The bundle's price when it's the main product's (settings.price_from = "main"), else null.
+  function mainPrice(c, ctx) {
+    var m = c.settings && c.settings.price_from === 'main' && main(c, ctx);
+    return m ? Number(m.price) || 0 : null;
+  }
+
   function status(rootEl, text, bad) {
     var node = rootEl && rootEl.querySelector('[data-oo-status]');
     if (node) { node.textContent = text || ''; node.classList.toggle('oo-status-error', !!bad); }
@@ -158,6 +174,9 @@
     items = items.filter(function (i) { return i && i.id && i.quantity > 0; });
     var words = (exp.content && exp.content.words) || {};
     if (!items.length) { status(rootEl, words.unavailable != null ? words.unavailable : 'This item is unavailable right now.', true); return Promise.resolve(false); }
+    var m = exp.type === 'bundles' && main(exp.content, ctx);
+    var tag = (items[0].properties || {})._oo_bundle;
+    if (m && tag) items = [{ id: m.id, quantity: 1, properties: { _oo_bundle: tag, _oo_main: '1' } }].concat(items);
     if (ctx.preview) { status(rootEl, 'Preview: adds ' + items.reduce(function (n, i) { return n + i.quantity; }, 0) + ' item(s) to the cart.'); return Promise.resolve(false); }
 
     var label = btn ? btn.innerHTML : '';
@@ -229,5 +248,5 @@
     return total;
   }
 
-  OrderOrbit.shop = { cart: cart, load: load, hydrate: hydrate, variantSelect: variantSelect, chosenVariant: chosenVariant, pageVariant: pageVariant, add: add, change: change, themeCart: themeCart, status: status, linesFor: linesFor, inCart: inCart, saving: saving };
+  OrderOrbit.shop = { cart: cart, load: load, hydrate: hydrate, variantSelect: variantSelect, chosenVariant: chosenVariant, pageVariant: pageVariant, mainPrice: mainPrice, add: add, change: change, themeCart: themeCart, status: status, linesFor: linesFor, inCart: inCart, saving: saving };
 })();

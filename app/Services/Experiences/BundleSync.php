@@ -59,8 +59,10 @@ class BundleSync
      */
     public static function merges(array $bundle): bool
     {
-        return in_array($bundle['bundle_type'], ['mix-match', 'byob'], true)
-            || collect($bundle['offers'])->contains(fn ($o) => $o['kind'] === 'multi' && $o['products'] !== []);
+        return in_array($bundle['bundle_type'], ['mix-match', 'byob', 'mix-tiers'], true)
+            || collect($bundle['offers'])->contains(fn ($o) => $o['kind'] === 'multi' && $o['products'] !== [])
+            // One-product offers with gifts: the product and its gifts become one line.
+            || (! empty($bundle['gifts']['enabled']) && collect($bundle['offers'])->contains(fn ($o) => $o['kind'] !== 'multi' && collect($o['gifts'] ?? [])->contains(fn ($g) => ! empty($g['product']))));
     }
 
     /**
@@ -86,8 +88,30 @@ class BundleSync
                 'v' => $o['discount_value'],
                 'n' => $o['title'] ?: null,
             ] + $gifts($o['gifts']), fn ($v) => $v !== null) : null, $config['offers']),
+            // One-product offers (quantity breaks, variant offers): merged with their gifts.
+            'q' => collect($config['offers'])->contains(fn ($o) => $o['kind'] !== 'multi') ? array_map(fn ($o) => $o['kind'] === 'multi' ? null : array_filter([
+                'q' => max(1, (int) ($o['quantity'] ?? 1)),
+                't' => $o['discount_type'],
+                'v' => $o['discount_value'],
+                'n' => $o['title'] ?: null,
+            ] + $gifts($o['gifts']), fn ($v) => $v !== null), $config['offers']) : null,
             'mix' => self::mixEntry($config),
+            'mt' => self::tierEntry($config),
+            // Mix and match, boxes and quantity tiers: what the bundle line costs when the page's product is its main item.
+            'pf' => in_array($config['bundle_type'], ['mix-match', 'byob', 'mix-tiers'], true) && ($config['settings']['main_line'] ?? true) && ($config['settings']['price_from'] ?? 'items') === 'main' ? 'main' : null,
         ], fn ($v) => $v !== null);
+    }
+
+    /** Quantity tiers (mix-tiers): the pool's products and the tier rule, as the discount function reads it. */
+    public static function tierEntry(array $config): ?array
+    {
+        if ($config['bundle_type'] !== 'mix-tiers' || empty($config['mt']['tiers'])) {
+            return null;
+        }
+        $mt = $config['mt'];
+        $ids = array_values(array_filter(array_map(fn ($p) => preg_match('#(\d+)$#', (string) ($p['id'] ?? ''), $m) ? $m[1] : null, $mt['pool'])));
+
+        return ['p' => $ids, 'r' => $mt['rule'], 't' => array_map(fn ($x) => [$x['count'], $x['value']], $mt['tiers'])];
     }
 
     /**

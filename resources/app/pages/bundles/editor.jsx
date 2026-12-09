@@ -266,6 +266,17 @@ function SettingsPanel() {
           <F path="settings.button_text" label="Button text" max={40} />
           <F path="settings.after_add" label="After adding to cart" type="select" options={{ cart: 'Go to the cart', stay: 'Stay on the page', checkout: 'Skip cart and go to checkout' }} />
         </Row>
+        {['mix-match', 'byob', 'mix-tiers'].includes(state.bundle_type) && (
+          <>
+            <F path="settings.main_line" label="Add the product page's product as the main item" type="toggle"
+              help={s.main_line !== false ? 'The cart shows one line: this product with the picked items inside it. Removing it removes them all. Not with subscriptions.' : 'Off: each picked item is its own line in the cart.'} />
+            {s.main_line !== false && (
+              <F path="settings.price_from" label="Bundle price" type="select"
+                options={{ items: 'The picked items (main product free)', main: "The main product's price (picked items free)" }}
+                help={s.price_from === 'main' ? "Shoppers pay the main product's price whatever they pick; the bundle's tiers and discounts don't change it." : "Shoppers pay for what they pick, after the bundle's tiers and discounts; the main product is free."} />
+            )}
+          </>
+        )}
         {!['byob', 'mix-tiers'].includes(state.bundle_type) && <F path="settings.show_variants" label="Show product variant selection" type="toggle" help={s.show_variants ? 'Shoppers choose a variant for each item (#1, #2 …).' : 'Hidden: each item is added in its first variant in stock.'} />}
         <F path="settings.hide_theme_form" label="Hide the theme’s product form" type="toggle" help="Hides your theme’s variant picker, quantity, add to cart, buy-now and subscription options where the bundle shows, so they don’t conflict." />
         {s.hide_theme_form && <F path="settings.hide_selectors" label="Extra elements to hide (CSS selectors)" placeholder=".my-theme-variant-picker, .my-subscriptions" help="Only needed if your theme uses a custom product form." />}

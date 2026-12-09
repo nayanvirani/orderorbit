@@ -100,6 +100,9 @@
       var after = total;
       if (m.pricing === 'fixed') { if (count === max && count) after = Math.min(total, Number(m.fixed_price) * rate()); }
       else if (tier) after = total * (1 - tier.discount / 100);
+      // Priced as the main product: the picked items are inside it.
+      var mp = OrderOrbit.shop.mainPrice(c, ctx);
+      if (mp !== null) after = mp;
       var saving = Math.max(0, total - after);
 
       var msg = count < min ? 'Add <b>' + plural(min - count, 'more item', 'more items') + '</b> to complete your box'

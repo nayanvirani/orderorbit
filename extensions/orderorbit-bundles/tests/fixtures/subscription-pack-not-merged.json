@@ -31,7 +31,8 @@
                 "id": "gid://shopify/SellingPlan/7"
               }
             },
-            "version": null
+            "version": null,
+            "main": null
           },
           {
             "id": "gid://shopify/CartLine/1",
@@ -58,7 +59,8 @@
                 "id": "gid://shopify/SellingPlan/7"
               }
             },
-            "version": null
+            "version": null,
+            "main": null
           },
           {
             "id": "gid://shopify/CartLine/2",
@@ -79,7 +81,8 @@
               }
             },
             "sellingPlanAllocation": null,
-            "version": null
+            "version": null,
+            "main": null
           }
         ]
       },

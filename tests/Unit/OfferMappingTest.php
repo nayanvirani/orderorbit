@@ -166,7 +166,13 @@ class OfferMappingTest extends TestCase
         array_pop($c['mt']['tiers']);
         [$ready, $errors] = $schema::normalize($c);
         $this->assertSame([], $errors);
-        $this->assertFalse(\App\Services\Experiences\BundleSync::merges($ready), 'Lines stay separate: the discount prices them.');
+        $this->assertTrue(\App\Services\Experiences\BundleSync::merges($ready), 'The cart transform makes them one line, under the main product.');
+        $entry = \App\Services\Experiences\BundleSync::entry(new Experience(['handle' => 'b-9', 'name' => 'Tiers']), $ready);
+        $this->assertSame(['p' => ['1', '2'], 'r' => 'free', 't' => [[3, 1.0], [5, 2.0]]], $entry['mt']);
+        $this->assertArrayNotHasKey('pf', $entry, 'Priced from the picked items by default.');
+        $ready['settings']['price_from'] = 'main';
+        $this->assertSame('main', \App\Services\Experiences\BundleSync::entry(new Experience(['handle' => 'b-9', 'name' => 'Tiers']), $ready)['pf']);
+        $ready['settings']['price_from'] = 'items';
         $this->assertSame([['k' => 'mt', 'id' => 'b-9', 'r' => 'free', 't' => [[3, 1.0], [5, 2.0]], 'p' => ['1', '2'], 'm' => 'BUNDLE & SAVE']],
             OfferSync::offersFor(new Experience(['type' => 'bundles', 'handle' => 'b-9']), $ready));
         $this->assertSame('free', $schema::payload($ready)['content']['mt']['rule']);

@@ -13,6 +13,9 @@ query CartTransformRunInput($boxCollections: [ID!]! = []) {
       gift: attribute(key: "_oo_gift") {
         value
       }
+      main: attribute(key: "_oo_main") {
+        value
+      }
       sellingPlanAllocation {
         sellingPlan {
           id
