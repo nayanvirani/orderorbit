@@ -139,7 +139,8 @@
                       15
                     ]
                   ]
-                }
+                },
+                "fk": "k1"
               }
             ]
           }
@@ -158,10 +159,6 @@
               {
                 "cartLineId": "gid://shopify/CartLine/1",
                 "quantity": 1
-              },
-              {
-                "cartLineId": "gid://shopify/CartLine/2",
-                "quantity": 1
               }
             ],
             "parentVariantId": "gid://shopify/ProductVariant/10",
@@ -173,6 +170,10 @@
               {
                 "key": "_oo_tier",
                 "value": "b1|2"
+              },
+              {
+                "key": "_oo_free",
+                "value": "b1|2|g1|j6pqjv1p81tj4"
               }
             ],
             "title": "Skincare set",
@@ -181,7 +182,7 @@
             },
             "price": {
               "percentageDecrease": {
-                "value": 33.33
+                "value": 20
               }
             }
           }

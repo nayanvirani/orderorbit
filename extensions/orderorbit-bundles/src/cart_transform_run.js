@@ -2,10 +2,11 @@
 
 /**
  * OrderOrbit bundles. Items added from a bundle widget carry the line property
- * _oo_bundle = "<bundle id>|<offer index or m>|<group>", one group per "add to
+ * _oo_bundle = "<bundle id>|<offer index, m or t>|<group>", one group per "add to
  * cart" click; free gifts in the group also carry _oo_gift. When a group still
- * qualifies, its lines (gifts included) merge into one bundle line priced so the
- * shopper pays the offer price for the paid items and nothing for the gifts.
+ * qualifies, its paid lines merge into one bundle line priced at the offer price. Gifts stay
+ * their own lines (in a merge Shopify shares the line's price across its items), made free by
+ * the discount function while the bundle line's _oo_free names their group.
  * The bundle line uses the main product's own variant (the pack's first product,
  * or the first item picked); no extra product is created. Orders keep the
  * component lines, so Shopify deducts each product's inventory.
@@ -26,14 +27,13 @@
  *       o: [ null | { p: [productIds], t: "percentage"|"amount"|"fixed_price"|"none", v, n, gp, gq } ],
  *       mix: { p: [productIds] | c: [collectionIds], tiers: [[count, percent], ...],
  *              min, max, pp (limit per product), t: "fixed", v (box price), gp, gq, gm },
- *       q: [ null | { q (units), t, v, n, gp, gq } ]   one-product offers (quantity breaks, variant offers),
- *          merged only when the group holds more than one line (gifts, or units in different variants),
  *       mt: { p, r: "free"|"percent"|"fixed", t: [[count, value], ...] }   quantity tier groups ("<id>|t|<group>"),
  *       pf: "items"|"main",
- *       il: label of the line property that lists the bundle's items ("" = none) }] }
+ *       il: label of the line property that lists the bundle's items ("" = none),
+ *       fk: secret key signing _oo_free }] }
+ * One-product offers (quantity breaks) aren't merged: the discount function prices them.
  * Build-your-own boxes only merge when they respect their size and limits. Gifts (gp = gift product
- * ids, gq = units, gm = items that unlock them) are free only within those; otherwise the gift lines
- * stay out of the bundle line and are paid at full price.
+ * ids, gq = units, gm = items that unlock them) are free only within those (only then is _oo_free set).
  *
  * @typedef {import("../generated/api").CartTransformRunInput} CartTransformRunInput
  * @typedef {import("../generated/api").CartTransformRunResult} CartTransformRunResult
@@ -88,13 +88,24 @@ export function tierPrice(mt, paid, rate) {
 /** "2 × Pot Cola, 1 × Pot Cerise, 1 × Shaker (free)": what's inside the bundle line, for shoppers. */
 export function itemList(lines, head) {
   const counts = new Map();
-  // Paid items first, free gifts last.
-  for (const line of [...lines.filter((l) => !l.gift), ...lines.filter((l) => l.gift)]) {
-    if (line === head) continue;
-    const name = line.name + (line.gift ? ' (free)' : '');
+  for (const line of lines) {
+    if (line === head || line.gift) continue;
+    const name = line.name;
     counts.set(name, (counts.get(name) || 0) + line.qty);
   }
   return [...counts].map(([name, qty]) => `${qty} × ${name}`).join(', ').slice(0, 500);
+}
+
+/** Signature of a bundle line's _oo_free, with the bundle's secret key (same in the discount function). */
+export function sign(key, text) {
+  let a = 0x811c9dc5, b = 0x9747b28c;
+  for (const ch of `${key}|${text}|${key}`) {
+    const c = ch.charCodeAt(0);
+    a = Math.imul(a ^ c, 16777619);
+    b = Math.imul(b ^ c, 0x5bd1e995);
+    b ^= b >>> 15;
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 }
 
 // What the paid items should cost after the offer.
@@ -147,78 +158,62 @@ export function cartTransformRun(input) {
     // The main product's variant, as the line's name and photo only.
     const parent = !head && (lines.find((line) => line.parent) || {}).parent;
     const paid = lines.filter((line) => !line.gift);
-    if (!paid.length || !head && !parent && lines.length < 2 && units(lines) < 2) continue;
+    const gifts = lines.filter((line) => line.gift);
+    if (!paid.length || !head && !parent && paid.length < 2 && units(paid) < 2) continue;
 
+    // Gifts never go inside the bundle line (Shopify would share its price with them): they stay
+    // their own lines, made free by the discount function while _oo_free names this group.
     let target = null;
+    let giftsOk = false;
     let title = bundle.title;
     let main = paid[0];
-    let single = false;
-    const full = lines;
     if (index === 'm') {
       const mix = bundle.mix;
       if (mix && mixFits(mix, paid)) {
         const count = units(paid);
-        if (!giftsFit(mix, lines.filter((line) => line.gift), count)) lines = paid;
+        giftsOk = gifts.length > 0 && giftsFit(mix, gifts, count);
         const tier = [...(mix.tiers || [])].sort((a, b) => b[0] - a[0]).find(([need]) => count >= need);
         // A box can have one price (an exact size), or a discount by number of items.
         target = mix.t === 'fixed' ? offerPrice(total(paid), 'fixed_price', Number(mix.v) || 0, rate) : offerPrice(total(paid), 'percentage', tier ? Number(tier[1]) : 0, rate);
       }
     } else if (index === 't') {
       const mt = bundle.mt;
-      if (mt && paid.every((line) => (mt.p || []).includes(line.product))) {
-        lines = paid;
-        target = tierPrice(mt, paid, rate);
-      }
+      if (mt && paid.every((line) => (mt.p || []).includes(line.product))) target = tierPrice(mt, paid, rate);
     } else {
       const offer = (bundle.o || [])[Number(index)];
-      const one = (bundle.q || [])[Number(index)];
-      if (offer) {
-        const ids = offer.p || [];
-        // The pack is complete and holds nothing else.
-        if (paid.every((line) => ids.includes(line.product)) && ids.every((id) => paid.some((line) => line.product === id))) {
-          if (!giftsFit(offer, lines.filter((line) => line.gift), units(paid))) lines = paid;
-          target = offerPrice(total(paid), offer.t, Number(offer.v) || 0, rate);
-          title = offer.n || title;
-          main = paid.find((line) => line.product === ids[0]) || main;
-        }
-      } else if (one && lines.length > 1 && paid.every((line) => line.product === paid[0].product) && units(paid) >= (Number(one.q) || 1)) {
-        // One product (quantity breaks, variant offers) with its gifts, or in several variants.
-        if (!giftsFit(one, lines.filter((line) => line.gift), units(paid))) lines = paid;
-        if (lines.length > 1) {
-          target = offerPrice(total(paid), one.t, Number(one.v) || 0, rate);
-          // The line is the product itself (its name and photo), its units and gifts listed inside.
-          title = null;
-          single = true;
-        }
+      const ids = (offer && offer.p) || [];
+      // A pack of several products: complete, and holding nothing else.
+      if (offer && paid.every((line) => ids.includes(line.product)) && ids.every((id) => paid.some((line) => line.product === id))) {
+        giftsOk = gifts.length > 0 && giftsFit(offer, gifts, units(paid));
+        target = offerPrice(total(paid), offer.t, Number(offer.v) || 0, rate);
+        title = offer.n || title;
+        main = paid.find((line) => line.product === ids[0]) || main;
       }
     }
-    if (target === null) {
-      // Doesn't meet its rule: only a main product's group still merges, at full price.
-      if (!head && !parent) continue;
-      lines = full;
-      target = total(full) + (head ? head.unit * head.qty : 0);
-    } else if (head) {
-      target = bundle.pf === 'main' ? head.unit * head.qty : target;
-    }
-    if (head) {
-      lines = [head, ...lines];
-      main = head;
-    }
+    // Doesn't meet its rule: only a main product's group still merges, at full price.
+    if (target === null && !head && !parent) continue;
+    lines = head ? [head, ...paid] : paid;
+    if (head) main = head;
+    if (target === null) target = total(lines);
+    else if (head) target = bundle.pf === 'main' ? head.unit * head.qty : target;
     if (head || parent) title = null; // The line shows as the main product itself.
 
+    const variant = parent || main.variant;
     const all = total(lines);
     const percent = all > 0 ? Math.max(0, Math.min(100, (1 - target / all) * 100)) : 0;
     operations.push({
       linesMerge: {
         cartLines: lines.map((line) => ({cartLineId: line.id, quantity: line.qty})),
-        parentVariantId: parent || main.variant,
+        parentVariantId: variant,
         // Keeps the bundle's tag on the merged line so orders are attributed to it.
         // _oo_tier tells the shipping discount which tier this pack is (free shipping as a tier reward).
+        // _oo_free: the group's gifts are earned, signed so a shopper can't write it on another line.
         // il: a line property naming the items inside, so shoppers (and the order) see what was picked.
         attributes: [{key: '_oo_offer', value: bundle.id}, {key: '_oo_tier', value: `${bundle.id}|${index}`}, ...(bundle.v ? [{key: '_oo_v', value: bundle.v}] : []),
+          ...(giftsOk && bundle.fk ? [{key: '_oo_free', value: `${tag}|${sign(bundle.fk, `${tag}|${variant}`)}`}] : []),
           ...(bundle.il ? [{key: bundle.il, value: itemList(lines, head)}] : [])],
         ...(title ? {title} : {}),
-        ...(bundle.image && !head && !parent && !single ? {image: {url: bundle.image}} : {}),
+        ...(bundle.image && !head && !parent ? {image: {url: bundle.image}} : {}),
         ...(percent > 0 ? {price: {percentageDecrease: {value: Math.round(percent * 100) / 100}}} : {}),
       },
     });

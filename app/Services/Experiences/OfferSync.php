@@ -73,8 +73,11 @@ class OfferSync
             's' => $o['kind'] === 'multi' ? 1 : null,
         ], fn ($v) => $v !== 0 && $v !== 0.0 && $v !== null), $bundle['offers']);
         $mix = $subscribed && (($bundle['mix']['tiers'] ?? []) || ($bundle['mix']['pricing'] ?? '') === 'fixed') ? BundleSync::mixEntry($bundle) : null;
-        if ($mix || array_filter($perOffer, fn ($o) => $o !== null && (($o['t'] ?? 'none') !== 'none' || ($o['g'] ?? 0) > 0))) {
+        // Gifts of merged groups (packs, mix and match, boxes): free while the bundle line's signed _oo_free names them.
+        $merged = BundleSync::mergedGifts($bundle) ?: null;
+        if ($mix || $merged || array_filter($perOffer, fn ($o) => $o !== null && (($o['t'] ?? 'none') !== 'none' || ($o['g'] ?? 0) > 0))) {
             $offers[] = array_filter(['k' => 'bq', 'id' => $experience->handle, 'o' => $perOffer, 'mix' => $mix,
+                'fg' => $merged, 'fk' => $merged ? BundleSync::freeKey($experience->handle) : null,
                 // On a subscription the plan has its own saving; name this one so shoppers can tell them apart.
                 'm' => $subscribed ? 'Bundle discount · first delivery' : ($bundle['settings']['title'] ?: 'Bundle discount')], fn ($v) => $v !== null);
         }

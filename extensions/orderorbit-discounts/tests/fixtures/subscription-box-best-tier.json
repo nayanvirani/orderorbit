@@ -23,6 +23,7 @@
             },
             "merchandise": {
               "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/30",
               "product": {
                 "id": "gid://shopify/Product/3",
                 "inCollections": []
@@ -33,7 +34,8 @@
                 "id": "gid://shopify/SellingPlan/7"
               }
             },
-            "version": null
+            "version": null,
+            "free": null
           },
           {
             "id": "gid://shopify/CartLine/1",
@@ -52,6 +54,7 @@
             },
             "merchandise": {
               "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/41",
               "product": {
                 "id": "gid://shopify/Product/4",
                 "inCollections": []
@@ -62,7 +65,8 @@
                 "id": "gid://shopify/SellingPlan/7"
               }
             },
-            "version": null
+            "version": null,
+            "free": null
           },
           {
             "id": "gid://shopify/CartLine/2",
@@ -81,6 +85,7 @@
             },
             "merchandise": {
               "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/52",
               "product": {
                 "id": "gid://shopify/Product/5",
                 "inCollections": []
@@ -91,7 +96,8 @@
                 "id": "gid://shopify/SellingPlan/7"
               }
             },
-            "version": null
+            "version": null,
+            "free": null
           }
         ],
         "tests": null

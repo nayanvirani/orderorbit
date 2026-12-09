@@ -19,6 +19,9 @@ query CartInput($boxCollections: [ID!]! = []) {
       gift: attribute(key: "_oo_gift") {
         value
       }
+      free: attribute(key: "_oo_free") {
+        value
+      }
       sellingPlanAllocation {
         sellingPlan {
           id
@@ -32,6 +35,7 @@ query CartInput($boxCollections: [ID!]! = []) {
       merchandise {
         __typename
         ... on ProductVariant {
+          id
           product {
             id
             inCollections(ids: $boxCollections) {

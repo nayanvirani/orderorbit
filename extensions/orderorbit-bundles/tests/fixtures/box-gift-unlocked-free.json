@@ -169,7 +169,8 @@
                   ],
                   "gq": 1,
                   "gm": 4
-                }
+                },
+                "fk": "k1"
               }
             ]
           }
@@ -192,10 +193,6 @@
               {
                 "cartLineId": "gid://shopify/CartLine/2",
                 "quantity": 1
-              },
-              {
-                "cartLineId": "gid://shopify/CartLine/3",
-                "quantity": 1
               }
             ],
             "parentVariantId": "gid://shopify/ProductVariant/10",
@@ -207,12 +204,16 @@
               {
                 "key": "_oo_tier",
                 "value": "b1|m"
+              },
+              {
+                "key": "_oo_free",
+                "value": "b1|m|g1|nlejx6hpntyp"
               }
             ],
             "title": "Build your box",
             "price": {
               "percentageDecrease": {
-                "value": 44.62
+                "value": 10
               }
             }
           }

@@ -23,13 +23,15 @@
             },
             "merchandise": {
               "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/10",
               "product": {
                 "id": "gid://shopify/Product/1",
                 "inCollections": []
               }
             },
             "sellingPlanAllocation": null,
-            "version": null
+            "version": null,
+            "free": null
           },
           {
             "id": "gid://shopify/CartLine/1",
@@ -48,13 +50,15 @@
             },
             "merchandise": {
               "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/21",
               "product": {
                 "id": "gid://shopify/Product/2",
                 "inCollections": []
               }
             },
             "sellingPlanAllocation": null,
-            "version": null
+            "version": null,
+            "free": null
           }
         ],
         "tests": null

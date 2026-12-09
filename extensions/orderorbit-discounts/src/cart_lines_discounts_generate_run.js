@@ -10,7 +10,8 @@ import {DiscountClass, OrderDiscountSelectionStrategy, ProductDiscountSelectionS
  * Offer shapes (product ids are numeric strings, money in shop currency):
  *   tiers  { id, p (empty = every product), x (products never included), tiers: [[quantity, percent], ...] }
  *   bogo   { id, p, g (empty = same as p), bq, gq, v, once }
- *   bq     { id, o: [ null | { q, t: "percentage"|"amount"|"fixed_price"|"none", v, g } ] }
+ *   bq     { id, o: [ null | { q, t: "percentage"|"amount"|"fixed_price"|"none", v, g } ],
+ *            fk (key signing _oo_free), fg: { "<offer index>"|"m": { gp, gq } } gifts of merged groups }
  *          one-product bundle offers: lines tagged _oo_bundle = "<id>|<offer index>|<group>";
  *          the group gets the offer price once it holds q items, and up to g gift lines
  *          (_oo_gift) of the gift products gp in the group are free. Entries with s = 1 are packs (p = their product ids,
@@ -38,6 +39,18 @@ import {DiscountClass, OrderDiscountSelectionStrategy, ProductDiscountSelectionS
  * @typedef {import("../generated/api").CartInput} RunInput
  * @typedef {import("../generated/api").CartLinesDiscountsGenerateRunResult} CartLinesDiscountsGenerateRunResult
  */
+
+/** Same signature as the cart transform's sign(): checks a bundle line's _oo_free. */
+export function sign(key, text) {
+  let a = 0x811c9dc5, b = 0x9747b28c;
+  for (const ch of `${key}|${text}|${key}`) {
+    const c = ch.charCodeAt(0);
+    a = Math.imul(a ^ c, 16777619);
+    b = Math.imul(b ^ c, 0x5bd1e995);
+    b ^= b >>> 15;
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
 
 const numericId = (gid) => String(gid || '').split('/').pop();
 const sameVersion = (line, offer) => (line.v || 'A') === (offer.v || 'A');
@@ -151,7 +164,15 @@ const RULES = {
     return [candidate(offer.m || 'Buy more, get more', takeUnits(pool, free), percent(offer.v || 100))];
   },
 
-  bq(offer, lines, rate) {
+  bq(offer, lines, rate, all = lines) {
+    // Groups the cart transform merged into a bundle line that earned its gifts: that line carries
+    // _oo_free = "<group tag>|<signature>", signed with the bundle's key so it can't be written by hand.
+    const earned = new Set();
+    (all || []).forEach((line) => {
+      const at = line.free ? line.free.lastIndexOf('|') : -1;
+      const tag = at > 0 ? line.free.slice(0, at) : '';
+      if (offer.fk && tag.indexOf(offer.id + '|') === 0 && line.free.slice(at + 1) === sign(offer.fk, `${tag}|${line.variant}`)) earned.add(tag);
+    });
     const groups = {};
     lines.forEach((line) => {
       if (line.bundle && line.bundle.indexOf(offer.id + '|') === 0 && sameVersion(line, offer)) (groups[line.bundle] = groups[line.bundle] || []).push(line);
@@ -159,6 +180,13 @@ const RULES = {
     const found = [];
     for (const [tag, group] of Object.entries(groups)) {
       const index = tag.split('|')[1];
+      if (earned.has(tag)) {
+        // Its paid items are in the bundle line (priced by the cart transform): only the gifts are left here.
+        const fg = (offer.fg || {})[index];
+        const gifts = group.filter((line) => line.gift && fg && (fg.gp || []).includes(line.product));
+        if (gifts.length && fg.gq) found.push(candidate('Free gift', takeUnits(gifts, Number(fg.gq)), percent(100)));
+        continue;
+      }
       const paid = group.filter((line) => !line.gift);
       const subscribed = group.some((line) => line.sub);
       if (index === 'm') {
@@ -256,6 +284,8 @@ export function cartLinesDiscountsGenerateRun(input) {
       gift: !!line.gift?.value,
       giftIndex: line.gift?.value ?? null,
       sub: !!line.sellingPlanAllocation,
+      free: line.free?.value || null,
+      variant: line.merchandise.id,
       unit: Number(line.cost.amountPerQuantity.amount),
     }));
 

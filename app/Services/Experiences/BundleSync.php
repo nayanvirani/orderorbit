@@ -60,9 +60,7 @@ class BundleSync
     public static function merges(array $bundle): bool
     {
         return in_array($bundle['bundle_type'], ['mix-match', 'byob', 'mix-tiers'], true)
-            || collect($bundle['offers'])->contains(fn ($o) => $o['kind'] === 'multi' && $o['products'] !== [])
-            // One-product offers with gifts: the product and its gifts become one line.
-            || (! empty($bundle['gifts']['enabled']) && collect($bundle['offers'])->contains(fn ($o) => $o['kind'] !== 'multi' && collect($o['gifts'] ?? [])->contains(fn ($g) => ! empty($g['product']))));
+            || collect($bundle['offers'])->contains(fn ($o) => $o['kind'] === 'multi' && $o['products'] !== []);
     }
 
     /**
@@ -88,18 +86,13 @@ class BundleSync
                 'v' => $o['discount_value'],
                 'n' => $o['title'] ?: null,
             ] + $gifts($o['gifts']), fn ($v) => $v !== null) : null, $config['offers']),
-            // One-product offers (quantity breaks, variant offers): merged with their gifts.
-            'q' => collect($config['offers'])->contains(fn ($o) => $o['kind'] !== 'multi') ? array_map(fn ($o) => $o['kind'] === 'multi' ? null : array_filter([
-                'q' => max(1, (int) ($o['quantity'] ?? 1)),
-                't' => $o['discount_type'],
-                'v' => $o['discount_value'],
-                'n' => $o['title'] ?: null,
-            ] + $gifts($o['gifts']), fn ($v) => $v !== null), $config['offers']) : null,
             'mix' => self::mixEntry($config),
             'mt' => self::tierEntry($config),
             // Mix and match, boxes and quantity tiers: what the bundle line costs when the page's product is its main item.
             // The line property listing what's inside the bundle line (empty = none).
             'il' => ($config['settings']['items_label'] ?? 'Items') ?: null,
+            // Signs the bundle line's _oo_free (its gifts are earned), checked by the discount function.
+            'fk' => self::freeKey($bundle->handle),
             'pf' => in_array($config['bundle_type'], ['mix-match', 'byob', 'mix-tiers'], true) && ($config['settings']['main_line'] ?? true) && ($config['settings']['price_from'] ?? 'items') === 'main' ? 'main' : null,
         ], fn ($v) => $v !== null);
     }
@@ -158,6 +151,28 @@ class BundleSync
         $ids = array_values(array_unique(array_filter(array_map(fn ($g) => preg_match('#(\d+)$#', (string) ($g['product'][0]['id'] ?? ''), $m) ? $m[1] : null, $gifts))));
 
         return ['gp' => $ids, 'gq' => array_sum(array_column($gifts, 'quantity'))] + ($unlock > 0 ? ['gm' => $unlock] : []);
+    }
+
+    /** A bundle's secret key for _oo_free: in both functions' config (app metafields), never on the storefront. */
+    public static function freeKey(string $handle): string
+    {
+        return substr(hash_hmac('sha256', 'oo-free|'.$handle, (string) config('app.key')), 0, 16);
+    }
+
+    /** The gifts of groups the cart transform merges (packs, mix and match, boxes), by offer index or "m". */
+    public static function mergedGifts(array $config): array
+    {
+        $out = [];
+        foreach ($config['offers'] as $i => $o) {
+            if ($o['kind'] === 'multi' && $o['products'] && ($g = self::giftEntry($config, $o['gifts'] ?? []))) {
+                $out[(string) $i] = ['gp' => $g['gp'], 'gq' => $g['gq']];
+            }
+        }
+        if (($mix = self::mixEntry($config)) && ! empty($mix['gp'])) {
+            $out['m'] = ['gp' => $mix['gp'], 'gq' => $mix['gq']];
+        }
+
+        return $out;
     }
 
     /** The collections boxes are filled from: checked live by the functions (an input variable). */

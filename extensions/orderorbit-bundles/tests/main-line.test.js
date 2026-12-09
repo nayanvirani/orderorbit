@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import { cartTransformRun, tierPrice } from "../src/cart_transform_run.js";
+import { cartTransformRun, tierPrice, sign } from "../src/cart_transform_run.js";
 
 const line = (id, tag, product, unit, extra = {}) => ({
   id: `gid://shopify/CartLine/${id}`,
@@ -57,32 +57,29 @@ describe("bundle lines", () => {
     expect(ops[0].linesMerge.price).toBeUndefined();
   });
 
-  test("a quantity offer and its gifts become one line", () => {
-    const b = { id: "qb", title: "Bundle", q: [{ q: 1, t: "none" }, { q: 3, t: "percentage", v: 15, n: "Buy 3", gp: ["7"], gq: 2 }] };
-    const ops = run([b], [line(1, "qb|1|g", 1, 45.31, { qty: 3 }), line(2, "qb|1|g", 7, 34.95, { gift: true }), line(3, "qb|1|g", 8, 39.95, { gift: true })]);
-    // Gift 8 isn't one of the offer's gift products, so the gifts don't fit: the paid line alone doesn't merge.
-    expect(ops).toHaveLength(0);
-    const ok = run([{ ...b, q: [null, { ...b.q[1], gp: ["7", "8"] }] }], [line(1, "qb|1|g", 1, 45.31, { qty: 3 }), line(2, "qb|1|g", 7, 34.95, { gift: true }), line(3, "qb|1|g", 8, 39.95, { gift: true })]);
-    expect(ok).toHaveLength(1);
-    expect(ok[0].linesMerge.title).toBeUndefined();
-    expect(ok[0].linesMerge.parentVariantId).toBe("gid://shopify/ProductVariant/10");
-    expect(pct(ok[0])).toBeCloseTo((1 - 45.31 * 3 * 0.85 / (45.31 * 3 + 34.95 + 39.95)) * 100, 1);
+  test("gifts stay their own lines; the bundle line says they're earned, signed", () => {
+    const box = { id: "bx", fk: "secret", mix: { p: ["1", "2"], tiers: [[3, 10]], gp: ["7"], gq: 1, gm: 3 } };
+    const ops = run([box], [line(1, "bx|m|g", 1, 10, { qty: 2, parent: "90" }), line(7, "bx|m|g", 7, 25, { gift: true }), line(2, "bx|m|g", 2, 10, { parent: "90" })]);
+    expect(ops).toHaveLength(1);
+    expect(ops[0].linesMerge.cartLines.map((l) => l.cartLineId)).toEqual(["gid://shopify/CartLine/1", "gid://shopify/CartLine/2"]);
+    expect(pct(ops[0])).toBeCloseTo(10, 2);
+    const free = ops[0].linesMerge.attributes.find((a) => a.key === "_oo_free").value;
+    expect(free).toBe(`bx|m|g|${sign("secret", "bx|m|g|gid://shopify/ProductVariant/90")}`);
+    expect(free.split("|")[3]).not.toBe(sign("other", "bx|m|g|gid://shopify/ProductVariant/90"));
+    // Not enough items to unlock the gift (gm 3): no _oo_free, so the gift isn't free.
+    const short = run([{ ...box, mix: { ...box.mix, tiers: [[2, 10]] } }], [line(1, "bx|m|h", 1, 10, { parent: "90" }), line(7, "bx|m|h", 7, 25, { gift: true }), line(2, "bx|m|h", 2, 10, { parent: "90" })]);
+    expect(short[0].linesMerge.attributes.some((a) => a.key === "_oo_free")).toBe(false);
   });
 
-  test("a quantity offer of one line stays a normal line", () => {
-    expect(run([{ id: "qb", q: [{ q: 3, t: "percentage", v: 15 }] }], [line(1, "qb|0|g", 1, 10, { qty: 3 })])).toHaveLength(0);
+  test("a quantity offer stays a normal line, gifts and all", () => {
+    const b = { id: "qb", fk: "k", q: [{ q: 3, t: "percentage", v: 15, gp: ["7"], gq: 1 }] };
+    expect(run([b], [line(1, "qb|0|g", 1, 10, { qty: 3 }), line(2, "qb|0|g", 7, 5, { gift: true })])).toHaveLength(0);
+    expect(run([b], [line(1, "qb|0|g", 1, 10, { qty: 3 })])).toHaveLength(0);
   });
 
   test("the bundle line lists what's inside under the merchant's label", () => {
     const ops = run([{ ...mt, il: "Flavours" }], [line(1, "mt|t|a", 1, 33.95, { qty: 2, parent: "90" }), line(2, "mt|t|a", 2, 33.95, { parent: "90", variant: "Large" })]);
     expect(ops[0].linesMerge.attributes).toContainEqual({ key: "Flavours", value: "2 × Pot 1, 1 × Pot 2 – Large" });
-    const gifts = run([{ id: "qb", il: "Items", q: [{ q: 3, t: "none", gp: ["7"], gq: 1 }] }], [line(1, "qb|0|g", 1, 10, { qty: 3 }), line(2, "qb|0|g", 7, 5, { gift: true })]);
-    expect(gifts[0].linesMerge.attributes).toContainEqual({ key: "Items", value: "3 × Pot 1, 1 × Pot 7 (free)" });
-    // Gifts added before the product still come last.
-    const first = run([{ id: "qb", il: "Items", q: [{ q: 3, t: "none", gp: ["7"], gq: 1 }] }], [line(2, "qb|0|g", 7, 5, { gift: true }), line(1, "qb|0|g", 1, 10, { qty: 3 })]);
-    expect(first[0].linesMerge.attributes).toContainEqual({ key: "Items", value: "3 × Pot 1, 1 × Pot 7 (free)" });
-    expect(first[0].linesMerge.parentVariantId).toBe("gid://shopify/ProductVariant/10");
-    expect(run([mt], [line(1, "mt|t|a", 1, 33.95, { qty: 3, parent: "90" })])[0].linesMerge.attributes.map((a) => a.key)).toEqual(["_oo_offer", "_oo_tier"]);
   });
 
   test("tier rules match the storefront", () => {

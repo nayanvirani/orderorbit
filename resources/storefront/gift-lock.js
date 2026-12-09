@@ -53,11 +53,11 @@
     return !m || progress(exp) < m.threshold ? 0 : (m.quantity || 1);
   }
 
-  // A bundle gift: kept (any quantity) while an item of its bundle is still in the cart, else 0.
+  // A bundle gift: kept (any quantity) while an item of its bundle is still in the cart, or the bundle
+  // line its items were merged into says the gifts are earned (_oo_free); else 0.
   // Only from the live cart (cart.js), which carries the bundle tags.
   function bundleWanted(l) {
-    var units = cart.lines.filter(function (x) { return x.bundle === l.bundle && x.gift == null; }).reduce(function (n, x) { return n + x.qty; }, 0);
-    return units > 0 ? Infinity : 0;
+    return cart.lines.some(function (x) { return (x.bundle === l.bundle && x.gift == null) || (x.free || '').indexOf(l.bundle + '|') === 0; }) ? Infinity : 0;
   }
 
   // The next change that brings a reward's gift units (across all its lines) to what it gives.
@@ -70,13 +70,13 @@
     });
     var groups = {};
     Object.keys(byKey).forEach(function (k) {
-      var l = byKey[k], g = !l.offer && l.bundle ? 'b|' + l.key : l.offer + '|' + l.gift;
+      var l = byKey[k], g = l.bundle ? 'b|' + l.key : l.offer + '|' + l.gift;
       (groups[g] = groups[g] || []).push(l);
     });
     var fix = null;
     Object.keys(groups).some(function (g) {
       var lines = groups[g];
-      var left = !lines[0].offer && lines[0].bundle ? bundleWanted(lines[0]) : wanted(lines[0].offer, lines[0].gift);
+      var left = lines[0].bundle ? bundleWanted(lines[0]) : wanted(lines[0].offer, lines[0].gift);
       if (left == null) return false;
       return lines.some(function (l) {
         var q = Math.min(l.qty, left);
@@ -168,7 +168,7 @@
   function items(c) {
     return (c.items || []).map(function (i) {
       var p = i.properties || {};
-      return { key: i.key, qty: i.quantity, price: i.final_line_price, offer: p._oo_offer || null, gift: p._oo_gift, bundle: p._oo_bundle || null };
+      return { key: i.key, qty: i.quantity, price: i.final_line_price, offer: p._oo_offer || null, gift: p._oo_gift, bundle: p._oo_bundle || null, free: p._oo_free || null };
     });
   }
 

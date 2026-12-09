@@ -23,13 +23,15 @@
             },
             "merchandise": {
               "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/50",
               "product": {
                 "id": "gid://shopify/Product/5",
                 "inCollections": []
               }
             },
             "sellingPlanAllocation": null,
-            "version": null
+            "version": null,
+            "free": null
           },
           {
             "id": "gid://shopify/CartLine/1",
@@ -48,13 +50,15 @@
             },
             "merchandise": {
               "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/51",
               "product": {
                 "id": "gid://shopify/Product/5",
                 "inCollections": []
               }
             },
             "sellingPlanAllocation": null,
-            "version": null
+            "version": null,
+            "free": null
           },
           {
             "id": "gid://shopify/CartLine/2",
@@ -75,13 +79,15 @@
             },
             "merchandise": {
               "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/92",
               "product": {
                 "id": "gid://shopify/Product/9",
                 "inCollections": []
               }
             },
             "sellingPlanAllocation": null,
-            "version": null
+            "version": null,
+            "free": null
           }
         ],
         "tests": null

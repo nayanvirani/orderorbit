@@ -19,13 +19,15 @@
             },
             "merchandise": {
               "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/70",
               "product": {
                 "id": "gid://shopify/Product/7",
                 "inCollections": []
               }
             },
             "sellingPlanAllocation": null,
-            "version": null
+            "version": null,
+            "free": null
           }
         ],
         "tests": null
