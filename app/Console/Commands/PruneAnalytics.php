@@ -27,6 +27,7 @@ class PruneAnalytics extends Command
     {
         $deleted = AnalyticsEvent::where('occurred_at', '<', now()->subDays(self::RETENTION_DAYS))->delete();
         \Illuminate\Support\Facades\DB::table('analytics_sessions')->where('last_at', '<', now()->subDays(self::RETENTION_DAYS))->delete();
+        \Illuminate\Support\Facades\DB::table('analytics_bot_visits')->where('day', '<', now()->subDays(self::RETENTION_DAYS)->toDateString())->delete();
         // Stores that chose a shorter retention in Settings → Privacy.
         foreach (Store::whereNotNull('privacy')->get() as $store) {
             $months = (int) $store->privacy('retention_months');

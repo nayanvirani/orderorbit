@@ -154,6 +154,23 @@ class Reports
         return ['now' => $now, 'prev' => $prev];
     }
 
+    /**
+     * Bot visits left out of the reports in the period, per bot: [label, group, visits, pageviews, user_agent],
+     * most visits first. Report filters don't apply: bots have no channel, device or country.
+     */
+    public function bots(int $limit = 20): array
+    {
+        $groups = ['checkers' => 'Page checker', 'search' => 'Search engine', 'ai' => 'AI crawler', 'seo' => 'SEO tool', 'scrapers' => 'Scraper or headless browser', 'previews' => 'Link preview', 'other' => 'Other bot'];
+
+        return DB::table('analytics_bot_visits')->where('store_id', $this->store->id)
+            ->whereBetween('day', [$this->from->toDateString(), $this->to->toDateString()])
+            ->groupBy('bot')
+            ->selectRaw('bot, max(bot_group) as bot_group, sum(visits) as visits, sum(pageviews) as pageviews, max(user_agent) as user_agent')
+            ->orderByDesc('visits')->limit($limit)->get()
+            ->map(fn ($r) => ['label' => $r->bot, 'group' => $groups[$r->bot_group] ?? 'Other bot', 'visits' => (int) $r->visits, 'pageviews' => (int) $r->pageviews, 'user_agent' => $r->user_agent])
+            ->all();
+    }
+
     /** Every metric for each day of the period (and of the previous one, day by day). */
     public function daily(): array
     {

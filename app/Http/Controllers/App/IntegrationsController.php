@@ -105,6 +105,7 @@ class IntegrationsController extends Controller
     {
         $deleted = AnalyticsEvent::where('store_id', $store->id)->delete();
         \Illuminate\Support\Facades\DB::table('analytics_sessions')->where('store_id', $store->id)->delete();
+        \Illuminate\Support\Facades\DB::table('analytics_bot_visits')->where('store_id', $store->id)->delete();
         AuditLog::record('settings.analytics_deleted', $store, ['events' => $deleted]);
 
         return redirect()->to(app_route('app.settings.privacy', ['notice' => 'analytics_deleted']));

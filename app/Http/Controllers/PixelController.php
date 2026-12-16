@@ -36,6 +36,13 @@ class PixelController extends Controller
 
         // Events that fire together at page load arrive as one batch: {t, s, b: [event, …]}.
         $events = isset($data['b']) && is_array($data['b']) ? array_slice(array_filter($data['b'], 'is_array'), 0, 25) : [$data];
+        // Bots (crawlers, page checkers, headless browsers) run the pixel too: Shopify leaves them out
+        // of its sessions, so they're kept out of every report and only counted per bot for Insights.
+        // Orders always count.
+        if ($bot = \App\Services\Analytics\Sessions::bot($request->userAgent())) {
+            \App\Services\Analytics\Sessions::recordBot($store->id, $bot, $events, (string) $request->userAgent());
+            $events = array_values(array_filter($events, fn ($e) => ($e['k'] ?? null) === 'o'));
+        }
         foreach ($events as $event) {
             $this->one($store, $event);
         }

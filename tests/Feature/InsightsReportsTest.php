@@ -104,6 +104,31 @@ class InsightsReportsTest extends TestCase
         $this->assertSame(0, (int) json_decode(DB::table('analytics_events')->where('name', 'search_submitted')->value('properties'), true)['results']);
     }
 
+    public function test_bots_are_left_out_of_every_report_and_listed_by_name(): void
+    {
+        $this->shop();
+        $send = fn (string $agent, array $payload) => $this->call('POST', '/api/pixel', [], [], [], ['CONTENT_TYPE' => 'text/plain', 'HTTP_USER_AGENT' => $agent],
+            json_encode(['t' => str_repeat('a', 40), 's' => $this->store->shop_domain] + $payload))->assertNoContent();
+        $storebot = 'Mozilla/5.0 (X11; Linux x86_64; Storebot-Google/1.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
+        $headless = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/120.0 Safari/537.36';
+        $events = DB::table('analytics_events')->count();
+        foreach (['b1', 'b2', 'b3'] as $sid) {
+            $send($storebot, ['b' => [['vid' => $sid, 'sid' => $sid, 'k' => 's', 'path' => '/'], ['vid' => $sid, 'sid' => $sid, 'k' => 'v', 'n' => 'page_viewed', 'path' => '/']]]);
+        }
+        $send($headless, ['vid' => 'h1', 'sid' => 'h1', 'k' => 's', 'path' => '/']);
+        // A phone of the CUBOT brand is a person.
+        $send('Mozilla/5.0 (Linux; Android 10; CUBOT X30) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36', ['vid' => 'c1', 'sid' => 'c1', 'k' => 's', 'path' => '/']);
+
+        $this->assertSame($events + 1, DB::table('analytics_events')->count()); // only the CUBOT visit
+        $this->assertSame(0, DB::table('analytics_sessions')->whereIn('session_id', ['b1', 'b2', 'b3', 'h1'])->count());
+        $o = $this->page('/app/insights/analytics?range=today', $this->owner)->assertOk();
+        $this->assertSame(1, $o->json('props.kpis.now.sessions'));
+        $this->assertSame([
+            ['label' => 'Google Shopping (Storebot)', 'group' => 'Page checker', 'visits' => 3, 'pageviews' => 3],
+            ['label' => 'Headless browsers', 'group' => 'Scraper or headless browser', 'visits' => 1, 'pageviews' => 0],
+        ], array_map(fn ($b) => array_diff_key($b, ['user_agent' => 1]), $o->json('props.bots')));
+    }
+
     public function test_channel_groups(): void
     {
         $this->assertSame('Paid search', Channels::of('google', 'cpc'));

@@ -16,6 +16,70 @@ class Sessions
     public const ENGAGED_SECONDS = 10;
 
     /**
+     * Page checkers and store crawlers that run the storefront's JavaScript (so the web pixel too)
+     * and aren't in the website's crawler list. Matched on the user agent, case ignored.
+     */
+    public const CHECKERS = [
+        'Google Shopping (Storebot)' => ['storebot-google'],
+        'Google Ads checker' => ['adsbot-google', 'mediapartners-google'],
+        'Google Inspection Tool' => ['google-inspectiontool'],
+        'Google page renderer' => ['google-pagerenderer', 'google-read-aloud', 'google-adwords-instant'],
+        'Lighthouse (PageSpeed)' => ['lighthouse', 'pagespeed'],
+        'GTmetrix' => ['gtmetrix'],
+        'Pingdom' => ['pingdom'],
+        'WebPageTest' => ['ptst/', 'webpagetest'],
+        'UptimeRobot' => ['uptimerobot'],
+        'Site24x7' => ['site24x7'],
+        'Bing preview' => ['bingpreview'],
+    ];
+
+    /**
+     * Whether a web pixel request comes from a bot: [name, group] or null for a person's browser.
+     * Uses the website's crawler list (search engines, AI, SEO tools, scrapers, headless browsers,
+     * link previews) plus the page checkers above. A bot that sends an ordinary browser's user agent
+     * can't be told apart here.
+     */
+    public static function bot(?string $agent): ?array
+    {
+        $agent = trim((string) $agent);
+        $lower = strtolower($agent);
+        foreach (self::CHECKERS as $name => $parts) {
+            foreach ($parts as $part) {
+                if (str_contains($lower, $part)) {
+                    return [$name, 'checkers'];
+                }
+            }
+        }
+        $bot = \App\Support\Crawlers::identify($agent);
+        // "CUBOT" is a phone brand, not a bot.
+        if ($bot && $bot[1] === 'other' && strtolower($bot[0]) === 'cubot') {
+            return null;
+        }
+
+        return $bot;
+    }
+
+    /**
+     * Counts one pixel request from a bot (left out of every report): its visits (session starts),
+     * page views and events, per bot and day.
+     *
+     * @param  array  $events  the request's pixel events
+     */
+    public static function recordBot(int $storeId, array $bot, array $events, string $agent): void
+    {
+        $visits = count(array_filter($events, fn ($e) => ($e['k'] ?? null) === 's'));
+        $pages = count(array_filter($events, fn ($e) => ($e['n'] ?? null) === 'page_viewed'));
+        $key = ['store_id' => $storeId, 'day' => now()->toDateString(), 'bot' => mb_substr($bot[0], 0, 80)];
+        $counts = ['user_agent' => mb_substr($agent, 0, 255), 'last_seen_at' => now()];
+        $updated = DB::table('analytics_bot_visits')->where($key)->update($counts + [
+            'visits' => DB::raw('visits + '.$visits), 'pageviews' => DB::raw('pageviews + '.$pages), 'events' => DB::raw('events + '.count($events)),
+        ]);
+        if (! $updated) {
+            DB::table('analytics_bot_visits')->insertOrIgnore($key + $counts + ['bot_group' => $bot[1], 'visits' => $visits, 'pageviews' => $pages, 'events' => count($events)]);
+        }
+    }
+
+    /**
      * Records one event in its visit.
      *
      * @param  array  $event  the stored event's columns (store_id, session_id, visitor_id, occurred_at, name, event, path, …)

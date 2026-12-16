@@ -16,6 +16,8 @@ const HELP = {
 
 export default function Overview(props) {
   const { kpis, daily, channels, pages, countries, devices, funnel, live, findings, currency, period } = props;
+  const bots = props.bots || [];
+  const botVisits = bots.reduce((n, b) => n + b.visits, 0);
   const [metric, setMetric] = useState('sessions');
   const kind = KPIS.find((k) => k[0] === metric)[2];
   const totalVisits = Math.max(1, kpis.now.sessions);
@@ -48,6 +50,16 @@ export default function Overview(props) {
             )) : <p className="in-muted in-small">Findings show here once there are enough visits to compare (about 30 per channel or device).</p>}
           </s-section>
         </div>
+
+        <s-section heading="Bots left out">
+          <p className="in-small" style={{ marginTop: 0 }}>
+            {botVisits ? <><b>{format('int', botVisits)}</b> {botVisits === 1 ? 'visit' : 'visits'} from crawlers, page checkers and headless browsers in this period. They aren't counted in any report, as in Shopify's sessions. </>
+              : 'No bot visits in this period. '}
+            <span className="in-muted">Bots are recognised by their user agent from December 16, 2026 on; a bot that poses as an ordinary browser can't be told apart.</span>
+          </p>
+          {bots.length > 0 && <DataTable first="Bot" barColumn={1} rows={bots.map((b) => ({ key: b.label, label: b.label, group: b.group, visits: b.visits, pageviews: b.pageviews }))} currency={currency}
+            columns={[{ key: 'group', label: 'Kind' }, { key: 'visits', label: 'Visits', format: 'int' }, { key: 'pageviews', label: 'Page views', format: 'int' }]} />}
+        </s-section>
 
         <div className="in-grid2">
           <s-section heading="How shoppers find you">

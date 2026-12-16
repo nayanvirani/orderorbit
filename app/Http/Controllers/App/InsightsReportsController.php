@@ -61,6 +61,7 @@ class InsightsReportsController extends Controller
             'funnel' => $r->checkout(),
             'live' => $r->realtime()['visitors'],
             'findings' => $r->findings($kpis, $channels, $devices, $searches, $products),
+            'bots' => $r->bots(),
         ]);
     }
 
