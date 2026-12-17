@@ -43,14 +43,6 @@ class PixelController extends Controller
             \App\Services\Analytics\Sessions::recordBot($store->id, $bot, $events, (string) $request->userAgent());
             $events = array_values(array_filter($events, fn ($e) => ($e['k'] ?? null) === 'o'));
         }
-        // TEMPORARY (bot diagnosis, remove after 2026-12-18): one line per new visit still counted as a person, no full IP.
-        foreach (app()->environment('production') ? $events : [] as $e) {
-            if (($e['k'] ?? null) === 's') {
-                file_put_contents('php://stderr', '[pixel-diag] '.json_encode(['st' => $store->id, 'ua' => mb_substr((string) $request->userAgent(), 0, 200),
-                    'ip' => implode('.', array_slice(explode('.', (string) $request->ip()), 0, 2)), 'sw' => $e['sw'] ?? null, 'tz' => $e['tz'] ?? null,
-                    'src' => $e['src'] ?? null, 'path' => mb_substr((string) ($e['path'] ?? ''), 0, 60), 'lang' => $request->header('Accept-Language') ? mb_substr($request->header('Accept-Language'), 0, 20) : null])."\n");
-            }
-        }
         foreach ($events as $event) {
             $this->one($store, $event);
         }
