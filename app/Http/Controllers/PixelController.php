@@ -39,6 +39,14 @@ class PixelController extends Controller
         // Bots (crawlers, page checkers, headless browsers) run the pixel too: Shopify leaves them out
         // of its sessions, so they're kept out of every report and only counted per bot for Insights.
         // Orders always count.
+        // TEMPORARY (bot diagnosis, remove after 2026-12-18): one line per new visit, no full IP.
+        foreach ($events as $e) {
+            if (($e['k'] ?? null) === 's') {
+                \Illuminate\Support\Facades\Log::info('[pixel-diag] '.json_encode(['st' => $store->id, 'ua' => mb_substr((string) $request->userAgent(), 0, 200),
+                    'ip' => implode('.', array_slice(explode('.', (string) $request->ip()), 0, 2)), 'sw' => $e['sw'] ?? null, 'tz' => $e['tz'] ?? null,
+                    'src' => $e['src'] ?? null, 'path' => mb_substr((string) ($e['path'] ?? ''), 0, 60), 'lang' => $request->header('Accept-Language') ? mb_substr($request->header('Accept-Language'), 0, 20) : null]));
+            }
+        }
         if ($bot = \App\Services\Analytics\Sessions::bot($request->userAgent())) {
             \App\Services\Analytics\Sessions::recordBot($store->id, $bot, $events, (string) $request->userAgent());
             $events = array_values(array_filter($events, fn ($e) => ($e['k'] ?? null) === 'o'));
