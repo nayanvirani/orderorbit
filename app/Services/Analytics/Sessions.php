@@ -31,6 +31,9 @@ class Sessions
         'UptimeRobot' => ['uptimerobot'],
         'Site24x7' => ['site24x7'],
         'Bing preview' => ['bingpreview'],
+        // Meta's crawlers for Facebook and Instagram shopping send an ordinary Chrome user agent plus these.
+        'Meta web indexer' => ['meta-webindexer'],
+        'Meta ads checker' => ['meta-externalads', 'facebookcatalog'],
     ];
 
     /**
@@ -51,6 +54,11 @@ class Sessions
             }
         }
         $bot = \App\Support\Crawlers::identify($agent);
+        // Any other crawler that names itself with a "+http…" info link (no browser does), e.g.
+        // "(compatible; example-indexer/1.1; +https://example.com/bot)".
+        if (! $bot && preg_match('#compatible;\s*([A-Za-z][\w.\-]{1,40})/[\d.]+[^)]*\+https?://#i', $agent, $m)) {
+            return [$m[1], 'other'];
+        }
         // "CUBOT" is a phone brand, not a bot.
         if ($bot && $bot[1] === 'other' && strtolower($bot[0]) === 'cubot') {
             return null;

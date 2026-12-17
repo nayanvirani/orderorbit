@@ -166,7 +166,7 @@ class Reports
             ->whereBetween('day', [$this->from->toDateString(), $this->to->toDateString()])
             ->groupBy('bot')
             ->selectRaw('bot, max(bot_group) as bot_group, sum(visits) as visits, sum(pageviews) as pageviews, max(user_agent) as user_agent')
-            ->orderByDesc('visits')->limit($limit)->get()
+            ->orderByDesc('visits')->orderBy('bot')->limit($limit)->get()
             ->map(fn ($r) => ['label' => $r->bot, 'group' => $groups[$r->bot_group] ?? 'Other bot', 'visits' => (int) $r->visits, 'pageviews' => (int) $r->pageviews, 'user_agent' => $r->user_agent])
             ->all();
     }

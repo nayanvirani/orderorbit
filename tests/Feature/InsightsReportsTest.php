@@ -116,16 +116,21 @@ class InsightsReportsTest extends TestCase
             $send($storebot, ['b' => [['vid' => $sid, 'sid' => $sid, 'k' => 's', 'path' => '/'], ['vid' => $sid, 'sid' => $sid, 'k' => 'v', 'n' => 'page_viewed', 'path' => '/']]]);
         }
         $send($headless, ['vid' => 'h1', 'sid' => 'h1', 'k' => 's', 'path' => '/']);
+        $meta = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 (compatible; meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler))';
+        $send($meta, ['vid' => 'm1', 'sid' => 'm1', 'k' => 's', 'path' => '/collections/rings']);
+        $send('Mozilla/5.0 (compatible; NewIndexer/2.0; +https://example.com/indexer)', ['vid' => 'n1', 'sid' => 'n1', 'k' => 's', 'path' => '/']);
         // A phone of the CUBOT brand is a person.
         $send('Mozilla/5.0 (Linux; Android 10; CUBOT X30) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36', ['vid' => 'c1', 'sid' => 'c1', 'k' => 's', 'path' => '/']);
 
         $this->assertSame($events + 1, DB::table('analytics_events')->count()); // only the CUBOT visit
-        $this->assertSame(0, DB::table('analytics_sessions')->whereIn('session_id', ['b1', 'b2', 'b3', 'h1'])->count());
+        $this->assertSame(0, DB::table('analytics_sessions')->whereIn('session_id', ['b1', 'b2', 'b3', 'h1', 'm1', 'n1'])->count());
         $o = $this->page('/app/insights/analytics?range=today', $this->owner)->assertOk();
         $this->assertSame(1, $o->json('props.kpis.now.sessions'));
         $this->assertSame([
             ['label' => 'Google Shopping (Storebot)', 'group' => 'Page checker', 'visits' => 3, 'pageviews' => 3],
             ['label' => 'Headless browsers', 'group' => 'Scraper or headless browser', 'visits' => 1, 'pageviews' => 0],
+            ['label' => 'Meta web indexer', 'group' => 'Page checker', 'visits' => 1, 'pageviews' => 0],
+            ['label' => 'NewIndexer', 'group' => 'Other bot', 'visits' => 1, 'pageviews' => 0],
         ], array_map(fn ($b) => array_diff_key($b, ['user_agent' => 1]), $o->json('props.bots')));
     }
 
