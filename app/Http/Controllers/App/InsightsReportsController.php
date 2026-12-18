@@ -178,7 +178,7 @@ class InsightsReportsController extends Controller
         return page($component, [
             'period' => $r->describe(), 'current' => $current,
             'locked' => $current === 'overview' || $current === 'realtime' ? false : $this->locked($store), 'lockedFeature' => 'advanced_analytics',
-            'currency' => $store->currency ?? 'USD', 'freshest' => $freshest,
+            'currency' => $store->currency ?? 'USD', 'freshest' => $freshest ? \Illuminate\Support\Carbon::parse($freshest, 'UTC')->toIso8601String() : null,
             'docsUrl' => route('site.docs', 'analytics'),
             'filterOptions' => $this->filterOptions($store),
             'channelColors' => Channels::ALL,

@@ -134,6 +134,28 @@ class InsightsReportsTest extends TestCase
         ], array_map(fn ($b) => array_diff_key($b, ['user_agent' => 1]), $o->json('props.bots')));
     }
 
+    public function test_days_follow_the_store_time_zone(): void
+    {
+        $this->store->update(['timezone' => 'America/Toronto']);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-18 03:00', 'UTC')); // Dec 17, 22:00 in Toronto
+        $this->pixel(['vid' => 'late', 'sid' => 'late', 'k' => 's', 'path' => '/']);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-18 14:00', 'UTC')); // Dec 18, 09:00 in Toronto
+        $this->pixel(['vid' => 'early', 'sid' => 'early', 'k' => 's', 'path' => '/']);
+
+        $today = $this->page('/app/insights/analytics?range=today', $this->owner)->assertOk();
+        $this->assertSame(1, $today->json('props.kpis.now.sessions'));
+        $this->assertSame('2026-12-18', $today->json('props.period.from'));
+        $this->assertSame('America/Toronto', $today->json('props.period.tz'));
+        $this->assertSame(['2026-12-18'], $today->json('props.daily.days'));
+        $this->assertSame(1, $today->json('props.daily.now.0.sessions'));
+        $this->assertStringEndsWith('+00:00', $today->json('props.freshest'));
+
+        $yesterday = $this->page('/app/insights/analytics?range=yesterday', $this->owner)->assertOk();
+        $this->assertSame(1, $yesterday->json('props.kpis.now.sessions'));
+        $this->assertSame('2026-12-17', $yesterday->json('props.period.from'));
+        $this->travelBack();
+    }
+
     public function test_channel_groups(): void
     {
         $this->assertSame('Paid search', Channels::of('google', 'cpc'));

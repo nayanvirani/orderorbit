@@ -40,7 +40,7 @@ class PixelController extends Controller
         // of its sessions, so they're kept out of every report and only counted per bot for Insights.
         // Orders always count.
         if ($bot = \App\Services\Analytics\Sessions::bot($request->userAgent())) {
-            \App\Services\Analytics\Sessions::recordBot($store->id, $bot, $events, (string) $request->userAgent());
+            \App\Services\Analytics\Sessions::recordBot($store->id, $bot, $events, (string) $request->userAgent(), \App\Services\Analytics\Reports::zone($store));
             $events = array_values(array_filter($events, fn ($e) => ($e['k'] ?? null) === 'o'));
         }
         // TEMPORARY (bot diagnosis, store 17, stops by itself on 2026-12-20): one line per new visit

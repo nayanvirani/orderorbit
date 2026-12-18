@@ -73,11 +73,11 @@ class Sessions
      *
      * @param  array  $events  the request's pixel events
      */
-    public static function recordBot(int $storeId, array $bot, array $events, string $agent): void
+    public static function recordBot(int $storeId, array $bot, array $events, string $agent, string $tz = 'UTC'): void
     {
         $visits = count(array_filter($events, fn ($e) => ($e['k'] ?? null) === 's'));
         $pages = count(array_filter($events, fn ($e) => ($e['n'] ?? null) === 'page_viewed'));
-        $key = ['store_id' => $storeId, 'day' => now()->toDateString(), 'bot' => mb_substr($bot[0], 0, 80)];
+        $key = ['store_id' => $storeId, 'day' => now($tz)->toDateString(), 'bot' => mb_substr($bot[0], 0, 80)];
         $counts = ['user_agent' => mb_substr($agent, 0, 255), 'last_seen_at' => now()];
         $updated = DB::table('analytics_bot_visits')->where($key)->update($counts + [
             'visits' => DB::raw('visits + '.$visits), 'pageviews' => DB::raw('pageviews + '.$pages), 'events' => DB::raw('events + '.count($events)),

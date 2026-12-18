@@ -72,7 +72,7 @@ export function InsightsPage({ title, props, children, back, backLabel, exportab
       <style>{CSS}</style>
       {!hideBar && <Bar period={period} options={props.filterOptions} exportable={exportable && !locked} />}
       {!hideBar && <p className="in-fresh">
-        {period.from === period.to ? period.from : `${period.from} to ${period.to}`}{period.compare ? ` · compared with ${period.prevFrom} to ${period.prevTo}` : ''} · data as of {freshest ? ago(freshest) : 'no events yet'} · shoppers who allow analytics · dates in UTC · <a href={docsUrl} target="_blank" rel="noreferrer">How it's counted</a>
+        {period.from === period.to ? period.from : `${period.from} to ${period.to}`}{period.compare ? ` · compared with ${period.prevFrom} to ${period.prevTo}` : ''} · data as of {freshest ? ago(freshest) : 'no events yet'} · shoppers who allow analytics · days in {period.tz || 'UTC'} · <a href={docsUrl} target="_blank" rel="noreferrer">How it's counted</a>
       </p>}
       {locked && <div style={{ marginBottom: 16 }}><Upgrade feature={lockedFeature}>Your store's visits are already being recorded, so this report is full from the day you upgrade.</Upgrade></div>}
       {!locked && children}

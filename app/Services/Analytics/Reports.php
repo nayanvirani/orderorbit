@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Insights reports (advanced analytics), like Google Analytics: a date range compared with the
  * previous one, filters shared by every report, and visits (analytics_sessions) or events
- * (analytics_events) counted by a dimension. Shoppers who allow analytics only. Dates in UTC.
+ * (analytics_events) counted by a dimension. Shoppers who allow analytics only. Days follow the
+ * store's time zone (Shopify's), times are stored in UTC.
  */
 class Reports
 {
@@ -36,20 +37,25 @@ class Reports
 
     public array $filters = [];
 
+    /** The store's time zone: days and ranges start at its midnight, as in Shopify's reports. */
+    public string $tz = 'UTC';
+
     public function __construct(public readonly Store $store) {}
 
     public static function fromRequest(Store $store, Request $request): self
     {
         $r = new self($store);
+        $r->tz = self::zone($store);
         $r->range = array_key_exists((string) $request->query('range'), self::RANGES) ? (string) $request->query('range') : '30d';
-        $today = now()->startOfDay();
+        // Ranges are worked out in the store's time zone, then kept in UTC (how times are stored).
+        $today = now($r->tz)->startOfDay()->utc();
         [$r->from, $r->to] = match ($r->range) {
             'today' => [$today->copy(), now()],
             'yesterday' => [$today->copy()->subDay(), $today->copy()->subSecond()],
             '7d' => [$today->copy()->subDays(6), now()],
             '90d' => [$today->copy()->subDays(89), now()],
             '12m' => [$today->copy()->subMonths(12)->addDay(), now()],
-            'custom' => self::custom($request),
+            'custom' => self::custom($request, $r->tz),
             default => [$today->copy()->subDays(29), now()],
         };
         $span = $r->from->diffInSeconds($r->to, true);
@@ -61,10 +67,10 @@ class Reports
         return $r;
     }
 
-    private static function custom(Request $request): array
+    private static function custom(Request $request, string $tz = 'UTC'): array
     {
-        $parse = fn ($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? Carbon::parse($v) : null;
-        $from = $parse($request->query('from')) ?? now()->subDays(29)->startOfDay();
+        $parse = fn ($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? Carbon::parse($v, $tz) : null;
+        $from = $parse($request->query('from')) ?? now($tz)->subDays(29)->startOfDay();
         $to = ($parse($request->query('to')) ?? now())->endOfDay();
         if ($to->lt($from)) {
             [$from, $to] = [$to->copy()->startOfDay(), $from->copy()->endOfDay()];
@@ -74,7 +80,36 @@ class Reports
             $from = $to->copy()->subDays(400)->startOfDay();
         }
 
-        return [$from->startOfDay(), $to->min(now())];
+        return [$from->startOfDay()->utc(), $to->min(now())->utc()];
+    }
+
+    /** The store's IANA time zone (from Shopify), UTC when unknown. */
+    public static function zone(Store $store): string
+    {
+        $tz = (string) $store->timezone;
+
+        return $tz !== '' && in_array($tz, \DateTimeZone::listIdentifiers(), true) ? $tz : 'UTC';
+    }
+
+    /** A date in the store's time zone, as text. */
+    private function local(Carbon $at): string
+    {
+        return $at->copy()->setTimezone($this->tz)->toDateString();
+    }
+
+    /** SQL for the store-time-zone date of a UTC timestamp column (today's offset, so a DST change shifts by an hour). */
+    private function localDate(string $column): string
+    {
+        $sec = (int) now($this->tz)->utcOffset() * 60;
+        if ($sec === 0) {
+            return "date({$column})";
+        }
+
+        return match (DB::connection()->getDriverName()) {
+            'pgsql' => "date({$column} + interval '{$sec} seconds')",
+            'mysql', 'mariadb' => "date(date_add({$column}, interval {$sec} second))",
+            default => "date({$column}, '".($sec > 0 ? '+' : '')."{$sec} seconds')",
+        };
     }
 
     /** What the page shows of the period. */
@@ -82,8 +117,9 @@ class Reports
     {
         return [
             'range' => $this->range, 'ranges' => self::RANGES, 'compare' => $this->compare,
-            'from' => $this->from->toDateString(), 'to' => $this->to->toDateString(),
-            'prevFrom' => $this->prevFrom->toDateString(), 'prevTo' => $this->prevTo->toDateString(),
+            'from' => $this->local($this->from), 'to' => $this->local($this->to),
+            'prevFrom' => $this->local($this->prevFrom), 'prevTo' => $this->local($this->prevTo),
+            'tz' => $this->tz,
             'filters' => (object) $this->filters,
         ];
     }
@@ -163,7 +199,7 @@ class Reports
         $groups = ['checkers' => 'Page checker', 'search' => 'Search engine', 'ai' => 'AI crawler', 'seo' => 'SEO tool', 'scrapers' => 'Scraper or headless browser', 'previews' => 'Link preview', 'other' => 'Other bot'];
 
         return DB::table('analytics_bot_visits')->where('store_id', $this->store->id)
-            ->whereBetween('day', [$this->from->toDateString(), $this->to->toDateString()])
+            ->whereBetween('day', [$this->local($this->from), $this->local($this->to)])
             ->groupBy('bot')
             ->selectRaw('bot, max(bot_group) as bot_group, sum(visits) as visits, sum(pageviews) as pageviews, max(user_agent) as user_agent')
             ->orderByDesc('visits')->orderBy('bot')->limit($limit)->get()
@@ -175,7 +211,7 @@ class Reports
     public function daily(): array
     {
         $days = $this->days($this->from, $this->to);
-        $read = fn (bool $previous) => $this->visits($previous)->selectRaw('date(started_at) as day, '.self::METRICS_SQL)->groupBy('day')->get()
+        $read = fn (bool $previous) => $this->visits($previous)->selectRaw($this->localDate('started_at').' as day, '.self::METRICS_SQL)->groupBy('day')->get()
             ->keyBy(fn ($r) => substr((string) $r->day, 0, 10));
         $now = $read(false);
         $prev = $read(true);
@@ -192,7 +228,8 @@ class Reports
     private function days(Carbon $from, Carbon $to): array
     {
         $out = [];
-        for ($d = $from->copy()->startOfDay(); $d->lte($to) && count($out) < 400; $d->addDay()) {
+        $end = $to->copy()->setTimezone($this->tz);
+        for ($d = $from->copy()->setTimezone($this->tz)->startOfDay(); $d->lte($end) && count($out) < 400; $d->addDay()) {
             $out[] = $d->toDateString();
         }
 
@@ -382,7 +419,7 @@ class Reports
     /** Orders and revenue per day (every order recorded, with or without a visit). */
     public function sales(): array
     {
-        $rows = $this->events()->where('event', 'order')->selectRaw('date(occurred_at) as day, count(*) as orders, coalesce(sum(value), 0) as revenue')
+        $rows = $this->events()->where('event', 'order')->selectRaw($this->localDate('occurred_at').' as day, count(*) as orders, coalesce(sum(value), 0) as revenue')
             ->groupBy('day')->get()->keyBy(fn ($r) => substr((string) $r->day, 0, 10));
 
         return array_map(fn ($d) => ['key' => $d, 'label' => Carbon::parse($d)->format('j M Y'), 'orders' => (int) ($rows[$d]->orders ?? 0),
