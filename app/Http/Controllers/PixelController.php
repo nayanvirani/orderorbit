@@ -44,6 +44,22 @@ class PixelController extends Controller
             \App\Services\Analytics\Sessions::recordBot($store->id, $bot, $events, (string) $request->userAgent(), \App\Services\Analytics\Reports::zone($store));
             $events = array_values(array_filter($events, fn ($e) => ($e['k'] ?? null) === 'o'));
         }
+        // TEMPORARY (bot diagnosis, store 17, stops by itself on 2026-12-21): what visitors still counted
+        // as people send, to tell shoppers from bots posing as browsers. No full IP or visitor id.
+        if ($store->id === 17 && app()->environment('production') && now()->lt('2026-12-21')) {
+            foreach ($events as $e) {
+                $vid = is_string($e['vid'] ?? null) ? $e['vid'] : '';
+                $sid = is_string($e['sid'] ?? null) ? $e['sid'] : '';
+                $line = ['vid' => substr($vid, 0, 6), 'k' => $e['k'] ?? null, 'n' => $e['n'] ?? $e['e'] ?? null];
+                if ($line['k'] === 's') {
+                    $line += ['tab' => \App\Services\Analytics\Sessions::current($store->id, $vid, $sid) !== $sid,
+                        'ua' => mb_substr((string) $request->userAgent(), 0, 220), 'ip' => implode('.', array_slice(explode('.', (string) $request->ip()), 0, 2)),
+                        'sw' => $e['sw'] ?? null, 'tz' => $e['tz'] ?? null, 'src' => $e['src'] ?? null, 'path' => is_string($e['path'] ?? null) ? mb_substr($e['path'], 0, 60) : null,
+                        'lang' => mb_substr((string) $request->header('Accept-Language'), 0, 20)];
+                }
+                file_put_contents('php://stderr', '[pixel-diag] '.json_encode($line)."\n");
+            }
+        }
         foreach ($events as $event) {
             $this->one($store, $event);
         }
