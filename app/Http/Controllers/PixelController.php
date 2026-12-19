@@ -23,6 +23,7 @@ class PixelController extends Controller
         // The controller can be reused across requests (long-running workers): start clean.
         $this->ga = [];
         $this->kl = [];
+        $this->visits = [];
         $data = json_decode($request->getContent(), true);
         $ok = response('', 204)->header('Access-Control-Allow-Origin', '*');
         if (! is_array($data) || \App\Support\Features::killed('web_pixel')) {
@@ -97,10 +98,23 @@ class PixelController extends Controller
         }
     }
 
+    /** Pixel session id => the visit it belongs to, for this request's events. */
+    private array $visits = [];
+
     /** One event from the pixel. */
     private function one(Store $store, array $data): void
     {
         $base = ['store_id' => $store->id, 'occurred_at' => now()] + $this->context($data);
+        // Each browser tab has its own session id; a visitor's tabs are one visit, as in Shopify.
+        if (isset($base['session_id'], $base['visitor_id'])) {
+            $sent = $base['session_id'];
+            $key = $base['visitor_id'].'|'.$sent;
+            $base['session_id'] = $this->visits[$key] ??= \App\Services\Analytics\Sessions::current($store->id, $base['visitor_id'], $sent);
+            // Another tab of a visit that's already recorded doesn't start a new one.
+            if ($base['session_id'] !== $sent && ($data['k'] ?? null) === 's') {
+                return;
+            }
+        }
         // Settings → Privacy: without customer journeys, no customer ids are kept.
         if (! $store->privacy('journeys')) {
             unset($base['customer_id']);

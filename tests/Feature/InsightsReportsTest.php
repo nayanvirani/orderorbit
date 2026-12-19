@@ -134,6 +134,33 @@ class InsightsReportsTest extends TestCase
         ], array_map(fn ($b) => array_diff_key($b, ['user_agent' => 1]), $o->json('props.bots')));
     }
 
+    public function test_tabs_of_one_visitor_are_one_visit_until_30_minutes_idle(): void
+    {
+        $open = fn (string $vid, string $sid, string $path) => $this->pixel(['b' => [
+            ['vid' => $vid, 'sid' => $sid, 'k' => 's', 'path' => $path],
+            ['vid' => $vid, 'sid' => $sid, 'k' => 'v', 'n' => 'page_viewed', 'path' => $path],
+        ]]);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-18 14:00', 'UTC'));
+        $open('ana', 'tab1', '/');
+        $this->travel(5)->minutes();
+        $open('ana', 'tab2', '/products/ring'); // a product in a new tab
+        $open('ben', 'tab9', '/'); // someone else at the same time
+        $this->travel(25)->minutes();
+        $this->pixel(['vid' => 'ana', 'sid' => 'tab2', 'k' => 'v', 'n' => 'page_viewed', 'path' => '/cart']);
+
+        $visits = fn () => DB::table('analytics_sessions')->where('visitor_id', 'ana')->orderBy('started_at')->get();
+        $this->assertSame(['tab1'], $visits()->pluck('session_id')->all());
+        $this->assertSame(3, (int) $visits()[0]->pageviews);
+        $this->assertSame(1800, (int) $visits()[0]->duration);
+        $this->assertSame(['tab1'], DB::table('analytics_events')->where('visitor_id', 'ana')->distinct()->pluck('session_id')->all());
+        $this->assertSame(1, DB::table('analytics_events')->where('visitor_id', 'ana')->where('event', 'session')->count());
+
+        $this->travel(31)->minutes(); // idle: the next tab is a new visit
+        $open('ana', 'tab3', '/');
+        $this->assertSame(['tab1', 'tab3'], $visits()->pluck('session_id')->all());
+        $this->assertSame(1, DB::table('analytics_sessions')->where('visitor_id', 'ben')->count());
+    }
+
     public function test_days_follow_the_store_time_zone(): void
     {
         $this->store->update(['timezone' => 'America/Toronto']);

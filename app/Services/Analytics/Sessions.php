@@ -87,6 +87,25 @@ class Sessions
         }
     }
 
+    /** A visit ends after this long without activity (Shopify's rule, and the pixel's). */
+    public const IDLE_MINUTES = 30;
+
+    /**
+     * The visit a pixel session id belongs to. The pixel keeps its id per browser tab, so a product
+     * opened in a new tab arrives with a new id: it joins the visitor's visit that was active in
+     * the last 30 minutes, if there is one. Otherwise the id is its own (new) visit.
+     */
+    public static function current(int $storeId, string $visitorId, string $sessionId): string
+    {
+        $visits = fn () => DB::table('analytics_sessions')->where('store_id', $storeId);
+        if ($visits()->where('session_id', $sessionId)->exists()) {
+            return $sessionId;
+        }
+
+        return $visits()->where('visitor_id', $visitorId)->where('last_at', '>=', now()->subMinutes(self::IDLE_MINUTES))
+            ->where('session_id', 'not like', 'order-%')->orderByDesc('last_at')->value('session_id') ?? $sessionId;
+    }
+
     /**
      * Records one event in its visit.
      *
